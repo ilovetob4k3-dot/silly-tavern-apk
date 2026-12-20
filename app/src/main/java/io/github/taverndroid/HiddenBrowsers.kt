@@ -68,19 +68,28 @@ class HiddenBrowsers(
     private var shownId: String? = null
     private var panel: LinearLayout? = null
 
+    @Volatile private var stopped = false
+
     fun start() {
-        try {
-            val s = ServerSocket(0, 16, InetAddress.getByName("127.0.0.1"))
-            server = s
-            writeBridgeFile(s.localPort)
-            thread(name = "cl-browser-bridge", isDaemon = true) { acceptLoop(s) }
-            Log.i(TAG, "CL browser bridge on 127.0.0.1:${s.localPort}")
-        } catch (e: Exception) {
-            Log.w(TAG, "CL browser bridge failed to start", e)
+        // Sockets and files stay off the main thread.
+        thread(name = "cl-browser-bridge", isDaemon = true) {
+            try {
+                val s = ServerSocket(0, 16, InetAddress.getByName("127.0.0.1"))
+                synchronized(this) {
+                    if (stopped) { s.close(); return@thread }
+                    server = s
+                    writeBridgeFile(s.localPort)
+                }
+                Log.i(TAG, "CL browser bridge on 127.0.0.1:${s.localPort}")
+                acceptLoop(s)
+            } catch (e: Exception) {
+                Log.w(TAG, "CL browser bridge failed to start", e)
+            }
         }
     }
 
     fun stop() {
+        synchronized(this) { stopped = true }
         runCatching { server?.close() }
         server = null
         paths.browserBridge.delete()
