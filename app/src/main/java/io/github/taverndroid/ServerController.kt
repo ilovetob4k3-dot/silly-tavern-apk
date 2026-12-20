@@ -243,6 +243,7 @@ object ServerController {
         env["TAVERNDROID"] = "1"
         env["JIUGUAN_PID_FILE"] = paths.pidFile.absolutePath
         if (prefs.serverPlugins) env["SILLYTAVERN_ENABLESERVERPLUGINS"] = "true"
+        if (prefs.clBrowser) env["JIUGUAN_WEBVIEW_CONTROL"] = paths.browserBridge.absolutePath
         if (lan) {
             env["SILLYTAVERN_BASICAUTHUSER_USERNAME"] = prefs.lanUser
             env["SILLYTAVERN_BASICAUTHUSER_PASSWORD"] = prefs.lanPassword
@@ -308,6 +309,10 @@ object ServerController {
         connection.readTimeout = 2000
         connection.requestMethod = "HEAD"
         connection.useCaches = false
+        // With user accounts on, "/" redirects to the login page, which redirects back once its
+        // auto-login cookie is set. This probe keeps no cookies, so following redirects loops until
+        // HttpURLConnection gives up and the app waits forever. A redirect already proves the server is up.
+        connection.instanceFollowRedirects = false
         connection.setRequestProperty("Connection", "close")
         val code = connection.responseCode
         connection.disconnect()

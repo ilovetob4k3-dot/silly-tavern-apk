@@ -108,6 +108,7 @@ class MainActivity : ComponentActivity() {
     private var customView: View? = null
     private var customViewCallback: WebChromeClient.CustomViewCallback? = null
     private var nativeTts: NativeTts? = null
+    private var hiddenBrowsers: HiddenBrowsers? = null
     private var cameraFile: File? = null
     private var perfTweakRunning = false
     private val bridgeScript by lazy { assets.open("taverndroid.js").use { it.readBytes().decodeToString() } }
@@ -181,6 +182,7 @@ class MainActivity : ComponentActivity() {
         fileSaver = FileSaver(this)
         buildViews()
         configureWebView()
+        if (prefs.clBrowser) hiddenBrowsers = HiddenBrowsers(this, root, StPaths(this)).also { it.start() }
         applySystemBars()
         onBackPressedDispatcher.addCallback(this, backCallback)
 
@@ -266,7 +268,7 @@ class MainActivity : ComponentActivity() {
         webView.onResume()
         webView.evaluateJavascript("void 0", null)
         webView.postDelayed({ if (!isDestroyed) webView.evaluateJavascript("void 0", null) }, 500)
-        WebView.setWebContentsDebuggingEnabled(prefs.webDebugging || BuildConfig.DEBUG)
+        WebView.setWebContentsDebuggingEnabled(prefs.webDebugging || prefs.clBrowser || BuildConfig.DEBUG)
         NotificationManagerCompat.from(this).cancel(REPLY_NOTIFICATION_ID)
         maybeAskNotificationPermission()
     }
@@ -290,6 +292,8 @@ class MainActivity : ComponentActivity() {
     override fun onDestroy() {
         container.removeCallbacks(startTimeout)
         nativeTts?.shutdown()
+        hiddenBrowsers?.stop()
+        hiddenBrowsers = null
         root.removeView(webView)
         webView.destroy()
         super.onDestroy()
@@ -641,7 +645,7 @@ class MainActivity : ComponentActivity() {
 
     @SuppressLint("SetJavaScriptEnabled")
     private fun configureWebView() {
-        WebView.setWebContentsDebuggingEnabled(prefs.webDebugging || BuildConfig.DEBUG)
+        WebView.setWebContentsDebuggingEnabled(prefs.webDebugging || prefs.clBrowser || BuildConfig.DEBUG)
         CookieManager.getInstance().setAcceptCookie(true)
         with(webView.settings) {
             javaScriptEnabled = true
@@ -822,6 +826,7 @@ class MainActivity : ComponentActivity() {
 
     private val backCallback = object : OnBackPressedCallback(true) {
         override fun handleOnBackPressed() {
+            if (hiddenBrowsers?.onBack() == true) return
             if (customView != null) {
                 (webView.webChromeClient as? WebChromeClient)?.onHideCustomView()
                 return

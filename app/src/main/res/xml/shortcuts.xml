@@ -7,7 +7,7 @@
         android:shortcutShortLabel="@string/shortcut_settings">
         <intent
             android:action="android.intent.action.VIEW"
-            android:targetPackage="io.github.jiuguan"
+            android:targetPackage="io.github.jiuguan.cl"
             android:targetClass="io.github.taverndroid.MainActivity">
             <extra android:name="open" android:value="settings" />
         </intent>
@@ -19,7 +19,7 @@
         android:shortcutShortLabel="@string/shortcut_log">
         <intent
             android:action="android.intent.action.VIEW"
-            android:targetPackage="io.github.jiuguan"
+            android:targetPackage="io.github.jiuguan.cl"
             android:targetClass="io.github.taverndroid.MainActivity">
             <extra android:name="open" android:value="log" />
         </intent>

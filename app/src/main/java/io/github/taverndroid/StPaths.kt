@@ -35,6 +35,8 @@ class StPaths(context: Context) {
     val serverLog = File(logs, "server.log")
     val previousServerLog = File(logs, "server.previous.log")
     val pidFile = File(root, "node.pid")
+    /** Where the hidden-browser bridge publishes its port and token for cl-helper (see HiddenBrowsers). */
+    val browserBridge = File(root, "browser-bridge.json")
     val tmp = File(context.cacheDir, "tmp")
     val downloads = File(context.cacheDir, "downloads")
     val camera = File(context.cacheDir, "camera")

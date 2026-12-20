@@ -1,0 +1,76 @@
+# Builds the CL APK on GitHub, for when you want a new build without a computer.
+# Run it from the Actions tab ("Build CL APK" -> Run workflow). It needs two repository secrets
+# (Settings -> Secrets and variables -> Actions):
+#   KEYSTORE_B64       the signing key, base64-encoded
+#   KEYSTORE_PASSWORD  its password
+# Without them it stops before building, so it never produces an APK signed with a stray key
+# (which could not update your installed app).
+name: Build CL APK
+
+on:
+  workflow_dispatch:
+    inputs:
+      official_release:
+        description: Official Jiuguan release whose runtime to reuse (blank = runtime/official-release.txt)
+        required: false
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - name: Check signing secrets
+        env:
+          KEYSTORE_B64: ${{ secrets.KEYSTORE_B64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+        run: |
+          if [ -z "$KEYSTORE_B64" ] || [ -z "$KEYSTORE_PASSWORD" ]; then
+            echo "::error::Add the KEYSTORE_B64 and KEYSTORE_PASSWORD secrets first (see the top of this file)."
+            exit 1
+          fi
+
+      - name: Checkout
+        # actions/checkout v4.4.0
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+
+      - name: JDK 17
+        # preinstalled on GitHub's Ubuntu runners
+        run: echo "JAVA_HOME=$JAVA_HOME_17_X64" >> "$GITHUB_ENV"
+
+      - name: Android SDK packages
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;35.0.0" > /dev/null
+
+      - name: Stage the official runtime
+        run: bash tools/stage_official_runtime.sh ${{ github.event.inputs.official_release }}
+
+      - name: Signing config
+        env:
+          KEYSTORE_B64: ${{ secrets.KEYSTORE_B64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+        run: |
+          mkdir -p keystore
+          echo "$KEYSTORE_B64" | base64 -d > keystore/jiuguan-cl.jks
+          printf 'storeFile=keystore/jiuguan-cl.jks\nstorePassword=%s\nkeyAlias=jiuguan\nkeyPassword=%s\n' \
+            "$KEYSTORE_PASSWORD" "$KEYSTORE_PASSWORD" > keystore.properties
+
+      - name: Build
+        run: |
+          export VERSION_CODE=$(TZ=Asia/Shanghai date +%y%m%d%H)
+          export VERSION_NAME=1.0.$VERSION_CODE-cl
+          echo "VERSION_NAME=$VERSION_NAME" >> "$GITHUB_ENV"
+          bash ./gradlew --no-daemon assembleRelease
+          mv app/build/outputs/apk/release/app-release.apk "jiuguan-cl-$VERSION_NAME-arm64.apk"
+
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "v$VERSION_NAME" "jiuguan-cl-$VERSION_NAME-arm64.apk" \
+            --title "$VERSION_NAME" --notes "CL build from ${GITHUB_SHA::7}. Source: this repository at that commit."
+
+      - name: Remove signing material
+        if: always()
+        run: rm -rf keystore keystore.properties

@@ -14,7 +14,8 @@ android {
     compileSdk = 35
 
     defaultConfig {
-        applicationId = "io.github.jiuguan"
+        // Its own package, so this build installs next to the official app instead of over it.
+        applicationId = "io.github.jiuguan.cl"
         minSdk = 29
         targetSdk = 35
         versionCode = ciVersionCode

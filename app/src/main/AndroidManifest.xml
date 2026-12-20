@@ -74,6 +74,12 @@
             android:name=".LicensesActivity"
             android:exported="false"
             android:label="开源许可" />
+        <activity
+            android:name=".JanitorBrowserActivity"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation|uiMode|density|fontScale"
+            android:exported="false"
+            android:label="JanitorAI"
+            android:windowSoftInputMode="adjustResize" />
 
         <!-- 前台服务：app 切到后台时酒馆继续跑；在最近任务里划掉 app 时（onTaskRemoved）全部结束。 -->
         <service

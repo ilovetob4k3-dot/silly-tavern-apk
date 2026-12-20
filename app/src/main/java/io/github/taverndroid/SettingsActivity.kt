@@ -242,6 +242,15 @@ class SettingsActivity : ComponentActivity() {
             })
         switch("网页调试", "电脑 Chrome 打开 chrome://inspect 可以调试酒馆页面（排查问题时用）。",
             { prefs.webDebugging }) { prefs.webDebugging = it }
+        switch("CL browser (JanitorAI)",
+            "Lets Character Library's cl-helper browse JanitorAI and recover hidden definitions with this app's " +
+                "built-in browser. Keeps web debugging on for this app (only the app itself and adb can connect). " +
+                "Takes effect after the app restarts.",
+            { prefs.clBrowser }) {
+            prefs.clBrowser = it
+            ServerService.restart(this)
+        }
+        list.addView(button("Open JanitorAI browser") { startActivity(Intent(this, JanitorBrowserActivity::class.java)) })
         list.addView(button("编辑 config.yaml") { startActivity(Intent(this, ConfigEditorActivity::class.java)) })
         list.addView(button("清除前端编译缓存") {
             confirm("清除前端编译缓存？", "酒馆会重启，下次打开稍慢一点。界面显示异常时可以试试。") {

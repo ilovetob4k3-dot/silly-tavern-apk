@@ -76,6 +76,11 @@ class Prefs(context: Context) {
         get() = sp.getBoolean("webDebugging", false)
         set(value) = sp.edit { putBoolean("webDebugging", value) }
 
+    /** Lets Character Library's cl-helper drive hidden WebViews (JanitorAI browsing and recovery). */
+    var clBrowser: Boolean
+        get() = sp.getBoolean("clBrowser", true)
+        set(value) = sp.edit { putBoolean("clBrowser", value) }
+
     /** Node.js 内存上限（MB），0 = 自动。 */
     var nodeHeapMb: Int
         get() = sp.getInt("nodeHeapMb", 0)
