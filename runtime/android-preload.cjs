@@ -48,13 +48,35 @@ childProcess.execSync = function execSync(command, options) {
     return original.execSync.call(this, command, withShell(options, true));
 };
 
+// The bundled git is also a Termux build: without GIT_EXEC_PATH it looks for its
+// helpers (git-remote-https, ...) under /data/data/com.termux, so clones and pulls
+// fail. The app sets both variables, but simple-git 4 (SillyTavern 1.20+) strips
+// them from the env it hands to git. Put the app's values back for git only.
+const GIT_ENV = {};
+for (const key of ['GIT_EXEC_PATH', 'GIT_TEMPLATE_DIR']) {
+    if (process.env[key]) GIT_ENV[key] = process.env[key];
+}
+
+function isGit(file) {
+    return typeof file === 'string' && require('node:path').basename(file) === 'git';
+}
+
+function withGitEnv(file, options) {
+    if (!isGit(file) || options.env === null || typeof options.env !== 'object') return options;
+    const missing = Object.keys(GIT_ENV).filter((key) => options.env[key] === undefined);
+    if (missing.length === 0) return options;
+    const env = { ...options.env };
+    for (const key of missing) env[key] = GIT_ENV[key];
+    return { ...options, env };
+}
+
 // (file, args?, options?, ...rest): the options object is the first plain object after the file.
 function patchOptionsArg(fnName) {
     childProcess[fnName] = function (file, ...rest) {
         for (let i = 0; i < rest.length; i++) {
             const arg = rest[i];
             if (arg !== null && typeof arg === 'object' && !Array.isArray(arg)) {
-                rest[i] = withShell(arg, false);
+                rest[i] = withGitEnv(file, withShell(arg, false));
                 break;
             }
         }
