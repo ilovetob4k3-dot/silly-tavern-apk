@@ -48,13 +48,14 @@ childProcess.execSync = function execSync(command, options) {
     return original.execSync.call(this, command, withShell(options, true));
 };
 
-// The bundled git is also a Termux build: without GIT_EXEC_PATH it looks for its
-// helpers (git-remote-https, ...) under /data/data/com.termux, so clones and pulls
-// fail. The app sets both variables, but simple-git 4 (SillyTavern 1.20+) strips
-// them from the env it hands to git. Put the app's values back for git only.
+// The bundled git is also a Termux build: it needs the GIT_* variables the app
+// sets (GIT_EXEC_PATH for git-remote-https, GIT_SSL_CAINFO for certificates, ...),
+// or it looks under /data/data/com.termux and every clone and pull fails.
+// simple-git 4 (SillyTavern 1.20+) strips every GIT_* variable from the env it
+// hands to git. Put back the values the app started Node with, for git only.
 const GIT_ENV = {};
-for (const key of ['GIT_EXEC_PATH', 'GIT_TEMPLATE_DIR']) {
-    if (process.env[key]) GIT_ENV[key] = process.env[key];
+for (const [key, value] of Object.entries(process.env)) {
+    if (key.startsWith('GIT_') && value) GIT_ENV[key] = value;
 }
 
 function isGit(file) {
