@@ -214,20 +214,67 @@ class OfficialRuntimeTest(unittest.TestCase):
 
 
 class SillyTavernBundleTest(unittest.TestCase):
-    """Finding 4: GitHub builds ship the same SillyTavern as local builds."""
+    """Finding 4 (and the re-review's Minor 5): GitHub builds ship the same SillyTavern as local
+    builds, pinned by commit as well as tag, so a re-pointed upstream tag is refused."""
 
-    def test_the_sillytavern_release_is_pinned(self):
-        self.assertRegex((ROOT / "runtime/st-release.txt").read_text().strip(), r"^\d+\.\d+\.\d+$")
+    PIN = (ROOT / "runtime/st-release.txt").read_text().split()
 
-    def test_stage_st_bundle_builds_the_pinned_release_by_default(self):
+    # A git stand-in: "clone" makes the target directory, "rev-parse" answers $FAKE_REV.
+    FAKE_GIT = r'''
+echo "git $*" >> "$CALLS"
+if [ "$1" = clone ]; then mkdir -p "${@: -1}"; exit 0; fi
+if [ "$1" = -C ] && [ "$3" = rev-parse ]; then
+  if [ "$4" = --short ]; then echo "${FAKE_REV:0:7}"; else echo "$FAKE_REV"; fi
+  exit 0
+fi
+exit 1
+'''
+
+    def scratch(self) -> ScratchRepo:
         repo = ScratchRepo(self, "tools/stage_st_bundle.sh", "runtime/st-release.txt")
         notices = repo.dir / "app/src/main/assets/THIRD_PARTY_NOTICES.txt"
         notices.parent.mkdir(parents=True)
         notices.write_text("staged\n")
-        repo.fake("git", 'echo "git $*" >> "$CALLS"; exit 1\n')
-        repo.run("tools/stage_st_bundle.sh")
-        tag = (ROOT / "runtime/st-release.txt").read_text().strip()
-        self.assertIn(f"--branch {tag} https://github.com/SillyTavern/SillyTavern.git", repo.calls.read_text())
+        repo.fake("git", self.FAKE_GIT)
+        repo.fake("npm", 'echo "npm $*" >> "$CALLS"; exit 1\n')
+        return repo
+
+    def test_the_sillytavern_release_is_pinned_by_tag_and_commit(self):
+        self.assertEqual(len(self.PIN), 2, self.PIN)
+        self.assertRegex(self.PIN[0], r"^\d+\.\d+\.\d+$")
+        self.assertRegex(self.PIN[1], r"^[0-9a-f]{40}$")
+        self.assertEqual(self.PIN, ["1.20.1", "591f1ebe607ef8939317be695b4c6235b98ae4fc"])
+
+    def test_stage_st_bundle_builds_the_pinned_release_by_default(self):
+        repo = self.scratch()
+        repo.run("tools/stage_st_bundle.sh", FAKE_REV=self.PIN[1])
+        calls = repo.calls.read_text()
+        self.assertIn(f"--branch {self.PIN[0]} https://github.com/SillyTavern/SillyTavern.git", calls)
+        self.assertIn("npm ci", calls, "the pinned commit was not accepted")
+
+    def test_a_clone_at_another_commit_is_refused_before_anything_is_installed(self):
+        repo = self.scratch()
+        result = repo.run("tools/stage_st_bundle.sh", FAKE_REV="0" * 40)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("commit", result.stderr)
+        self.assertNotIn("npm", repo.calls.read_text())
+
+    def test_an_unpinned_tag_needs_its_commit(self):
+        repo = self.scratch()
+        result = repo.run("tools/stage_st_bundle.sh", "1.99.0", FAKE_REV="1" * 40)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("st-release.txt", result.stderr)
+        self.assertNotIn("git clone", repo.calls.read_text())
+        ok = repo.run("tools/stage_st_bundle.sh", "1.99.0", "1" * 40, FAKE_REV="1" * 40)
+        self.assertIn("--branch 1.99.0 ", repo.calls.read_text())
+        self.assertIn("npm ci", repo.calls.read_text(), ok.stderr)
+
+    def test_the_release_notes_name_the_pinned_tag(self):
+        publish = run_lines(next(s for s in steps(WORKFLOW.read_text()) if "gh release create" in run_lines(s)))
+        line = next(l for l in publish.splitlines() if "ST_TAG" in l and "st-release.txt" in l)
+        out = subprocess.run(["bash", "-c", line.strip() + '\necho "$ST_TAG"'], cwd=ROOT,
+                             capture_output=True, text=True, timeout=30)
+        self.assertEqual(out.stdout.strip(), self.PIN[0], out.stderr)
 
     def test_the_workflow_stages_the_pinned_sillytavern_before_building(self):
         names = [step.splitlines()[0] for step in steps(WORKFLOW.read_text())]

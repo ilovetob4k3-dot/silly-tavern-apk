@@ -8,14 +8,24 @@
 # installed on this machine run unchanged on the phone.
 #
 # Local builds and .github/workflows/build-cl.yml both build the release pinned in
-# runtime/st-release.txt, so an APK from either path carries the same SillyTavern.
+# runtime/st-release.txt (tag and commit), so an APK from either path carries the same SillyTavern,
+# and a tag re-pointed upstream is refused instead of shipped.
 #
-# Usage: tools/stage_st_bundle.sh [sillytavern-tag]      (default: runtime/st-release.txt)
+# Usage: tools/stage_st_bundle.sh [sillytavern-tag [commit]]   (default: runtime/st-release.txt)
 # Needs: git, node + npm, patch, zip, python3
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-TAG="${1:-$(tr -d '[:space:]' < "$ROOT/runtime/st-release.txt")}"
-[ -n "$TAG" ] || { echo "usage: $0 [sillytavern-tag] (or put the tag in runtime/st-release.txt)" >&2; exit 2; }
+read -r PIN_TAG PIN_COMMIT _ < "$ROOT/runtime/st-release.txt" || true
+TAG="${1:-${PIN_TAG:-}}"
+if [ -n "${2:-}" ]; then
+    COMMIT="$2"
+elif [ -n "$TAG" ] && [ "$TAG" = "${PIN_TAG:-}" ]; then
+    COMMIT="${PIN_COMMIT:-}"
+else
+    echo "SillyTavern '$TAG' is not pinned in runtime/st-release.txt; give its commit too: $0 $TAG <full commit hash>" >&2
+    exit 2
+fi
+[[ "$COMMIT" =~ ^[0-9a-f]{40}$ ]] || { echo "The commit for SillyTavern $TAG must be a full 40-character hash (runtime/st-release.txt: <tag> <commit>)" >&2; exit 2; }
 ASSETS="$ROOT/app/src/main/assets"
 WORK="$(mktemp -d "${TMPDIR:-/tmp}/st-bundle.XXXXXX")"
 trap 'rm -rf -- "$WORK"' EXIT
@@ -23,6 +33,11 @@ trap 'rm -rf -- "$WORK"' EXIT
 
 echo "== SillyTavern $TAG"
 git clone -q --depth 1 --branch "$TAG" https://github.com/SillyTavern/SillyTavern.git "$WORK/src"
+GOT="$(git -C "$WORK/src" rev-parse HEAD)"
+if [ "$GOT" != "$COMMIT" ]; then
+    echo "SillyTavern $TAG is at commit $GOT, but the pin is $COMMIT. Not building it." >&2
+    exit 1
+fi
 ST_REV="$(git -C "$WORK/src" rev-parse --short HEAD)"
 (cd "$WORK/src" && npm ci --no-audit --no-fund --ignore-scripts >/dev/null)
 

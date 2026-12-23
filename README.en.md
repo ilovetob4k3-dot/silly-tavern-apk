@@ -325,7 +325,7 @@ This fork adds a browser bridge for the Character Library (CL) extension. Its bu
 
 - are the package `io.github.jiuguan.cl`, so they install beside the official app (with their own data);
 - reuse the runtime (Node.js, git, npm, Termux libraries) of the official release pinned in `runtime/official-release.txt`. That file pins each release's APK and `…-corresponding-source.zip` by SHA-256; `tools/fetch_official.sh` refuses any other release and any download with another hash;
-- ship the SillyTavern release pinned in `runtime/st-release.txt`, with this repository's `patches/`, built by `tools/stage_st_bundle.sh`. Local builds and GitHub builds use the same pin, so both ship the same SillyTavern. The app never unpacks an older bundled SillyTavern over a newer installed one (it keeps the installed one and says so in the log; 恢复到安装包自带版本 still forces it).
+- ship the SillyTavern release pinned in `runtime/st-release.txt` (tag and commit: a tag that points elsewhere upstream is refused), with this repository's `patches/`, built by `tools/stage_st_bundle.sh`. Local builds and GitHub builds use the same pin, so both ship the same SillyTavern. The app never unpacks an older bundled SillyTavern over a newer installed one (it keeps the installed one and says so in the log; 恢复到安装包自带版本 still forces it).
 
 WebView debugging: CL's browser bridge (App settings → 高级 → CL browser) needs the WebView DevTools socket, which Android opens for all of the app's pages at once. The app turns debugging on only while cl-helper is using the bridge (from its first request until its hidden pages are closed, plus 30 seconds) and off again afterwards, unless you turned on 网页调试 (Web debugging) yourself.
 

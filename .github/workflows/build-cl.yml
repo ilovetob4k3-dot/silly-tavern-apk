@@ -60,7 +60,7 @@ jobs:
           OFFICIAL_RELEASE: ${{ inputs.official_release }}
         run: bash tools/fetch_official.sh source build-cl/runtime-corresponding-source.zip "$OFFICIAL_RELEASE"
 
-      - name: Stage SillyTavern (runtime/st-release.txt)
+      - name: Stage SillyTavern (tag and commit in runtime/st-release.txt)
         # Node.js and npm are preinstalled on GitHub's Ubuntu runners.
         run: |
           node --version
@@ -95,10 +95,10 @@ jobs:
         run: |
           SOURCE_ZIP="jiuguan-cl-$VERSION_NAME-runtime-corresponding-source.zip"
           cp build-cl/runtime-corresponding-source.zip "$SOURCE_ZIP"
-          ST_TAG="$(tr -d '[:space:]' < runtime/st-release.txt)"
+          read -r ST_TAG ST_COMMIT < runtime/st-release.txt
           gh release create "v$VERSION_NAME" "jiuguan-cl-$VERSION_NAME-arm64.apk" "$SOURCE_ZIP" \
             --title "$VERSION_NAME" \
-            --notes "CL build from ${GITHUB_SHA::7}. Source: this repository at that commit (app and SillyTavern patches), SillyTavern $ST_TAG from https://github.com/SillyTavern/SillyTavern, and $SOURCE_ZIP for the runtime binaries."
+            --notes "CL build from ${GITHUB_SHA::7}. Source: this repository at that commit (app and SillyTavern patches), SillyTavern $ST_TAG (${ST_COMMIT::7}) from https://github.com/SillyTavern/SillyTavern, and $SOURCE_ZIP for the runtime binaries."
 
       - name: Remove signing material
         if: always()
