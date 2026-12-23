@@ -42,6 +42,9 @@ curl -fsSL https://raw.githubusercontent.com/Mtaisha/silly-tavern-apk/main/tools
 2. 第一次打开需要一两分钟解压程序，之后就像普通 app 一样使用。
 3. 切到其他 app 时酒馆继续运行；从最近任务里划掉酒馆时，Node 进程和后台服务会一起结束。
 4. App 设置位于 SillyTavern 左下角 ☰ → 酒馆 App 设置，也可以长按桌面图标进入。
+5. 用手机的 Chrome 等别的浏览器打开 `http://127.0.0.1:8800` 时，酒馆会要求登录：用户名和密码在 App 设置 → 高级 里（app 自己会自动登录）。
+
+本分支的 CL 版（Character Library）包名是 `io.github.jiuguan.cl`，可以和正式版同时装；它也可以用 `.github/workflows/build-cl.yml` 在 GitHub 上构建并签名。对应源码（含运行环境二进制的 `…-corresponding-source.zip` 在哪）见 [完整中文说明](README.zh.md#cl-版character-library)。
 
 屏幕设置、插件、App 内升级、数据导出、vivo 开关和完整测试清单都在 [完整中文说明](README.zh.md) 中。
 
@@ -73,6 +76,9 @@ The package contains your API keys, so never share or upload it. See the [full E
 2. The first launch takes a minute or two while the bundled program is unpacked; later launches work like a normal app.
 3. Jiuguan keeps running when you switch apps. Swiping it away from Recents ends the Node process and background service together.
 4. Open app settings from the ☰ menu at the lower left of SillyTavern → 酒馆 App 设置, or by long-pressing the home-screen icon.
+5. Opened from another browser on the phone (Chrome at `http://127.0.0.1:8800`), SillyTavern asks for a login: the user name and password are under App 设置 → 高级 (the app logs in by itself).
+
+This fork's CL (Character Library) build is the package `io.github.jiuguan.cl`, so it installs beside the official app; it can also be built and signed on GitHub with `.github/workflows/build-cl.yml`. For its corresponding source (including where the runtime binaries' `…-corresponding-source.zip` is), see the [full English guide](README.en.md#cl-builds-character-library).
 
 The [full English guide](README.en.md) covers screen settings, plugins, in-app upgrades, data export, vivo settings and the complete test checklist.
 
