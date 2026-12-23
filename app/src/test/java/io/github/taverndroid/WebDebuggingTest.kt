@@ -59,6 +59,16 @@ class WebDebuggingTest {
     }
 
     @Test
+    fun aViewStaysOnForTheLongestCaptureClAllows() {
+        // A closed-lore capture drives its view over DevTools with no bridge request for its whole run,
+        // and CL gives it up to 45 minutes: debugging must not switch off under it.
+        val lease = DevToolsLease()
+        lease.touch(0)
+        assertTrue(lease.inUse(45 * 60_000L, views = 1))
+        assertFalse(lease.inUse(45 * 60_000L, views = 0))
+    }
+
+    @Test
     fun afterStopNothingKeepsItOn() {
         // stop() with no views (the activity going away within 30 s of a request) must still end it.
         val lease = DevToolsLease(leaseMs = 30_000, viewIdleMs = 600_000)

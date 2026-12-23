@@ -43,7 +43,11 @@ class DevToolsLease(private val leaseMs: Long = LEASE_MS, private val viewIdleMs
     companion object {
         /** cl-helper asks DevTools right after /ping or /reset, then makes a view within seconds. */
         const val LEASE_MS = 30_000L
-        /** cl-helper's warm page waits 5 minutes for reuse; a view idle for longer than this does not count. */
-        const val VIEW_IDLE_MS = 600_000L
+        /**
+         * A view with no bridge request for longer than this does not count (one cl-helper leaked).
+         * A closed-lore capture drives its view with no bridge request for its whole run, up to the
+         * 45 minutes CL allows it, so this stays above that.
+         */
+        const val VIEW_IDLE_MS = 50 * 60_000L
     }
 }
