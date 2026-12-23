@@ -240,11 +240,14 @@ class SettingsActivity : ComponentActivity() {
                 if (value != 0 && value !in 256..16384) { toast("请填 0 或 256～16384"); false }
                 else { prefs.nodeHeapMb = value; ServerService.restart(this); true }
             })
-        switch("网页调试", "电脑 Chrome 打开 chrome://inspect 可以调试酒馆页面（排查问题时用）。",
+        switch("网页调试", "电脑 Chrome 打开 chrome://inspect 可以调试酒馆页面（排查问题时用）。" +
+            "下面的 CL browser 在用的时候也会临时打开网页调试，用完自动关掉。",
             { prefs.webDebugging }) { prefs.webDebugging = it }
         switch("CL browser (JanitorAI)",
             "Lets Character Library's cl-helper browse JanitorAI and recover hidden definitions with this app's " +
-                "built-in browser. Keeps web debugging on for this app (only the app itself and adb can connect). " +
+                "built-in browser. While it does (from its first request until its hidden pages are closed, plus " +
+                "30 seconds), web debugging is on for this app: only the app itself and a computer you authorised " +
+                "for USB debugging (adb) can connect. The rest of the time it is off, unless you turn on 网页调试 above. " +
                 "SillyTavern restarts when you change this; it applies when you go back to the SillyTavern screen.",
             { prefs.clBrowser }) {
             prefs.clBrowser = it

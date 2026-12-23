@@ -109,6 +109,7 @@ class MainActivity : ComponentActivity() {
     private var customViewCallback: WebChromeClient.CustomViewCallback? = null
     private var nativeTts: NativeTts? = null
     private var hiddenBrowsers: HiddenBrowsers? = null
+    private var webDebuggingOn: Boolean? = null
     private var cameraFile: File? = null
     private var perfTweakRunning = false
     private val bridgeScript by lazy { assets.open("taverndroid.js").use { it.readBytes().decodeToString() } }
@@ -270,8 +271,8 @@ class MainActivity : ComponentActivity() {
         webView.onResume()
         webView.evaluateJavascript("void 0", null)
         webView.postDelayed({ if (!isDestroyed) webView.evaluateJavascript("void 0", null) }, 500)
-        WebView.setWebContentsDebuggingEnabled(prefs.webDebugging || prefs.clBrowser || BuildConfig.DEBUG)
         syncHiddenBrowsers()
+        applyWebDebugging()
         NotificationManagerCompat.from(this).cancel(REPLY_NOTIFICATION_ID)
         maybeAskNotificationPermission()
     }
@@ -283,7 +284,7 @@ class MainActivity : ComponentActivity() {
     private fun syncHiddenBrowsers() {
         val running = hiddenBrowsers
         if (prefs.clBrowser && running == null) {
-            hiddenBrowsers = HiddenBrowsers(this, root, StPaths(this)).also {
+            hiddenBrowsers = HiddenBrowsers(this, root, StPaths(this)) { applyWebDebugging() }.also {
                 it.setPageOnScreen(pageShown && webView.visibility == View.VISIBLE)
                 it.start()
             }
@@ -291,6 +292,23 @@ class MainActivity : ComponentActivity() {
             running.stop()
             hiddenBrowsers = null
         }
+    }
+
+    /**
+     * WebView debugging is process-wide (any computer authorised for adb can then read every page in
+     * the app), so it is on only when the person turned 网页调试 on, in debug builds, or while
+     * cl-helper is using the CL browser bridge. See [WebDebugging].
+     */
+    private fun applyWebDebugging() {
+        val on = WebDebugging.enabled(
+            userSwitch = prefs.webDebugging,
+            debugBuild = BuildConfig.DEBUG,
+            clBrowser = prefs.clBrowser,
+            bridgeInUse = hiddenBrowsers?.devToolsInUse == true,
+        )
+        if (on == webDebuggingOn) return
+        webDebuggingOn = on
+        WebView.setWebContentsDebuggingEnabled(on)
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
@@ -667,7 +685,7 @@ class MainActivity : ComponentActivity() {
 
     @SuppressLint("SetJavaScriptEnabled")
     private fun configureWebView() {
-        WebView.setWebContentsDebuggingEnabled(prefs.webDebugging || prefs.clBrowser || BuildConfig.DEBUG)
+        applyWebDebugging()
         CookieManager.getInstance().setAcceptCookie(true)
         with(webView.settings) {
             javaScriptEnabled = true
