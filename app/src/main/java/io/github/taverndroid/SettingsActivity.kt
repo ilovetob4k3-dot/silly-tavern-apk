@@ -245,7 +245,7 @@ class SettingsActivity : ComponentActivity() {
         switch("CL browser (JanitorAI)",
             "Lets Character Library's cl-helper browse JanitorAI and recover hidden definitions with this app's " +
                 "built-in browser. Keeps web debugging on for this app (only the app itself and adb can connect). " +
-                "Takes effect after the app restarts.",
+                "SillyTavern restarts when you change this; it applies when you go back to the SillyTavern screen.",
             { prefs.clBrowser }) {
             prefs.clBrowser = it
             ServerService.restart(this)

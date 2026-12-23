@@ -8,6 +8,7 @@ import android.os.Looper
 import android.os.Process
 import android.util.Log
 import android.view.Gravity
+import android.view.View
 import android.view.ViewGroup
 import android.webkit.CookieManager
 import android.webkit.RenderProcessGoneDetail
@@ -42,9 +43,13 @@ import kotlin.concurrent.thread
  *    only this app's own processes (and adb). cl-helper's jiuguan-webview.js talks to the views
  *    there; a new view is found by the marker in its about:blank#jiuguan-<id>-<nonce> address.
  *
- * The views sit behind the SillyTavern page, so they render like a foreground tab. When Cloudflare
- * stops at an interactive check that does not clear by itself, the view is shown with a bar on top
- * so the person can finish it, and it hides itself again once the page moves on.
+ * The views sit in their own layer behind the SillyTavern page, so they render like a foreground
+ * tab. The layer is hidden whenever that page is not on screen (splash, error, "processing data"),
+ * so the views never show through or take taps, and it is kept out of the accessibility tree. When
+ * the server leaves Running, the cl-helper that owned the views is gone, so they are all closed
+ * ([HiddenViewPolicy]). When Cloudflare stops at an interactive check that does not clear by
+ * itself, the view is shown over the SillyTavern page with a bar on top so the person can finish
+ * it, and it hides itself again once the page moves on.
  */
 class HiddenBrowsers(
     private val activity: Activity,
@@ -61,6 +66,18 @@ class HiddenBrowsers(
     private var nextId = 0
     private var shownId: String? = null
     private var panel: LinearLayout? = null
+    private var pageOnScreen = false
+    /** A check that needed the person while the page was away; put on screen when it is back. */
+    private var deferredCheck: String? = null
+    private val policy = HiddenViewPolicy()
+
+    /** The hidden views' own layer, under the SillyTavern page. Never for the person to see or reach. */
+    private val layer = FrameLayout(activity).apply {
+        visibility = View.INVISIBLE
+        importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+    }.also {
+        root.addView(it, 0, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+    }
 
     @Volatile private var stopped = false
 
@@ -82,12 +99,37 @@ class HiddenBrowsers(
         }
     }
 
+    /** Main thread. Stops the bridge and closes every view; this object is not used again. */
     fun stop() {
         synchronized(this) { stopped = true }
         runCatching { server?.close() }
         server = null
         paths.browserBridge.delete()
         closeAll()
+        root.removeView(layer)
+    }
+
+    /** Main thread. Every server state; when the server leaves Running, its cl-helper's views go. */
+    fun onServerState(state: ServerController.State) {
+        if (policy.closeViewsFor(state) && views.isNotEmpty()) {
+            Log.i(TAG, "Server left run; closing ${views.size} CL browser view(s)")
+            closeAll()
+        }
+    }
+
+    /** Main thread. Whether the SillyTavern page is on screen (false while the splash or a status screen shows). */
+    fun setPageOnScreen(onScreen: Boolean) {
+        if (pageOnScreen == onScreen) return
+        pageOnScreen = onScreen
+        if (!onScreen) shownId?.let { id ->
+            hide(id)
+            deferredCheck = id
+        }
+        updateLayer()
+        if (onScreen) deferredCheck?.let { id ->
+            deferredCheck = null
+            if (stillAChallenge(id) && HiddenViewPolicy.mayShowCheck(pageOnScreen, shownId != null)) show(id)
+        }
     }
 
     /** Back while a check is on screen hides it; returns whether it did. */
@@ -151,6 +193,15 @@ class HiddenBrowsers(
 
     // ------------------------------------------------------------------ views
 
+    private fun updateLayer() {
+        layer.visibility = if (HiddenViewPolicy.layerVisible(pageOnScreen, layer.childCount)) View.VISIBLE else View.INVISIBLE
+    }
+
+    private fun addToLayer(view: WebView) {
+        layer.addView(view, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        updateLayer()
+    }
+
     /** Makes a view; returns its id and the marker cl-helper finds it by. */
     @SuppressLint("SetJavaScriptEnabled")
     private fun createView(): Pair<String, String> {
@@ -177,8 +228,8 @@ class HiddenBrowsers(
                 watchTitle(id, title.orEmpty())
             }
         }
-        root.addView(view, 0, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         views[id] = view
+        addToLayer(view)
         // cl-helper finds the new view in the DevTools list by this marker, in its address and its title.
         val m = BrowserMarker.of(id)
         view.loadDataWithBaseURL("about:blank#$m", "<!doctype html><title>$m</title>", "text/html", "utf-8", "about:blank#$m")
@@ -189,12 +240,15 @@ class HiddenBrowsers(
         if (shownId == id) hide(id)
         val view = views.remove(id) ?: return
         titles.remove(id)
+        if (deferredCheck == id) deferredCheck = null
         (view.parent as? ViewGroup)?.removeView(view)
+        updateLayer()
         view.stopLoading()
         view.destroy()
     }
 
-    private fun closeAll() {
+    /** Closes every hidden view (and a check on screen). Safe from any thread. */
+    fun closeAll() {
         if (Looper.myLooper() != Looper.getMainLooper()) {
             main.post { closeAll() }
             return
@@ -210,16 +264,21 @@ class HiddenBrowsers(
         if (CHALLENGE.containsMatchIn(title)) {
             // The usual check clears by itself in a few seconds; only ask for help if it does not.
             main.postDelayed({
-                if (views.containsKey(id) && CHALLENGE.containsMatchIn(titles[id].orEmpty()) && shownId == null) show(id)
+                if (!stillAChallenge(id)) return@postDelayed
+                if (HiddenViewPolicy.mayShowCheck(pageOnScreen, shownId != null)) show(id)
+                else if (!pageOnScreen) deferredCheck = id
             }, CHALLENGE_GRACE_MS)
         } else if (shownId == id) {
             hide(id)
         }
     }
 
+    private fun stillAChallenge(id: String) = views.containsKey(id) && CHALLENGE.containsMatchIn(titles[id].orEmpty())
+
     private fun show(id: String) {
         val view = views[id] ?: return
-        root.removeView(view)
+        layer.removeView(view)
+        updateLayer()
         val bar = LinearLayout(activity).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -254,11 +313,9 @@ class HiddenBrowsers(
             if (view != null) p.removeView(view)
             root.removeView(p)
         }
-        if (view != null) {
-            root.addView(view, 0, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
-        }
         panel = null
         shownId = null
+        if (view != null) addToLayer(view)
     }
 
     companion object {

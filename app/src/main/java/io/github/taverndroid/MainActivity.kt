@@ -182,7 +182,6 @@ class MainActivity : ComponentActivity() {
         fileSaver = FileSaver(this)
         buildViews()
         configureWebView()
-        if (prefs.clBrowser) hiddenBrowsers = HiddenBrowsers(this, root, StPaths(this)).also { it.start() }
         applySystemBars()
         onBackPressedDispatcher.addCallback(this, backCallback)
 
@@ -200,6 +199,9 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+        // Hidden CL browser views belong to one server run: close them when it ends, even while this
+        // screen is in the background (Settings restarts the server), so not tied to the lifecycle.
+        lifecycleScope.launch { ServerController.state.collect { hiddenBrowsers?.onServerState(it) } }
         // 导入数据前，设置页会让这里先离开聊天页面（Activity 在后台时也要执行，所以不跟生命周期走）
         lifecycleScope.launch {
             var seen = PageControl.unloads.value
@@ -269,8 +271,26 @@ class MainActivity : ComponentActivity() {
         webView.evaluateJavascript("void 0", null)
         webView.postDelayed({ if (!isDestroyed) webView.evaluateJavascript("void 0", null) }, 500)
         WebView.setWebContentsDebuggingEnabled(prefs.webDebugging || prefs.clBrowser || BuildConfig.DEBUG)
+        syncHiddenBrowsers()
         NotificationManagerCompat.from(this).cancel(REPLY_NOTIFICATION_ID)
         maybeAskNotificationPermission()
+    }
+
+    /**
+     * Starts or stops the CL browser bridge to match the Settings switch. Settings restarts the server
+     * when the switch changes; this side follows when the person comes back, without a cold start.
+     */
+    private fun syncHiddenBrowsers() {
+        val running = hiddenBrowsers
+        if (prefs.clBrowser && running == null) {
+            hiddenBrowsers = HiddenBrowsers(this, root, StPaths(this)).also {
+                it.setPageOnScreen(pageShown && webView.visibility == View.VISIBLE)
+                it.start()
+            }
+        } else if (!prefs.clBrowser && running != null) {
+            running.stop()
+            hiddenBrowsers = null
+        }
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
@@ -520,6 +540,7 @@ class MainActivity : ComponentActivity() {
         splashBackdrop.visibility = if (customSplash) View.VISIBLE else View.GONE
         overlay.visibility = View.VISIBLE
         webView.visibility = View.INVISIBLE
+        hiddenBrowsers?.setPageOnScreen(false) // nothing covers them now: they must not show through or take taps
         overlayStatus.text = status
         overlayProgress.progress = progress
         if (overlayDone != done) {
@@ -628,6 +649,7 @@ class MainActivity : ComponentActivity() {
         pageShown = true
         webView.visibility = View.VISIBLE
         overlay.visibility = View.GONE
+        hiddenBrowsers?.setPageOnScreen(true)
         // 页面出来以后开屏图就用不着了，放掉省内存；下次显示开屏时会重新读
         splashBackdrop.visibility = View.GONE
         splashBackdrop.setImageDrawable(null)
