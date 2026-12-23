@@ -836,16 +836,28 @@ class MainActivity : ComponentActivity() {
                 return
             }
             webView.evaluateJavascript("window.__taverndroidBack ? window.__taverndroidBack() : false") { result ->
-                if (result == "true") {
-                    // SillyTavern closes the topmost panel/popup on Escape.
-                    webView.requestFocus()
-                    webView.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_ESCAPE))
-                    webView.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_ESCAPE))
-                } else {
-                    moveTaskToBack(true)
+                when (result) {
+                    "true" -> {
+                        // SillyTavern closes the topmost panel/popup on Escape.
+                        webView.requestFocus()
+                        webView.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_ESCAPE))
+                        webView.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_ESCAPE))
+                    }
+                    // Character Library: one history step closes its top layer.
+                    "\"history\"" -> if (webView.canGoBack()) webView.goBack() else moveTaskToBack(true)
+                    // Character Library with nothing open: back to SillyTavern, past leftover #g entries.
+                    "\"leave\"" -> leavePage()
+                    else -> moveTaskToBack(true)
                 }
             }
         }
+    }
+
+    private fun leavePage() {
+        val list = webView.copyBackForwardList()
+        val urls = (0 until list.size).map { list.getItemAtIndex(it).url.orEmpty() }
+        val steps = BackHistory.stepsToLeavePage(urls, list.currentIndex)
+        if (steps != null) webView.goBackOrForward(steps) else moveTaskToBack(true)
     }
 
     // ------------------------------------------------------------- downloads
