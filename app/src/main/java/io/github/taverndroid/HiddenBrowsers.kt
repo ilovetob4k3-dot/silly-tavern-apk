@@ -23,16 +23,10 @@ import android.widget.TextView
 import androidx.webkit.WebSettingsCompat
 import androidx.webkit.WebViewFeature
 import org.json.JSONObject
-import java.io.BufferedInputStream
-import java.io.ByteArrayOutputStream
 import java.io.File
 import java.net.InetAddress
 import java.net.ServerSocket
-import java.net.Socket
-import java.security.MessageDigest
 import java.security.SecureRandom
-import java.util.concurrent.CountDownLatch
-import java.util.concurrent.TimeUnit
 import kotlin.concurrent.thread
 
 /**
@@ -46,7 +40,7 @@ import kotlin.concurrent.thread
  *  - Every WebView in the app is debuggable while the CL browser switch is on. Android serves the
  *    DevTools protocol for them on the abstract socket webview_devtools_remote_<pid>, and accepts
  *    only this app's own processes (and adb). cl-helper's jiuguan-webview.js talks to the views
- *    there; a new view is found by the marker in its about:blank#jiuguan-<id> address.
+ *    there; a new view is found by the marker in its about:blank#jiuguan-<id>-<nonce> address.
  *
  * The views sit behind the SillyTavern page, so they render like a foreground tab. When Cloudflare
  * stops at an interactive check that does not clear by itself, the view is shown with a bar on top
@@ -81,9 +75,9 @@ class HiddenBrowsers(
                     writeBridgeFile(s.localPort)
                 }
                 Log.i(TAG, "CL browser bridge on 127.0.0.1:${s.localPort}")
-                acceptLoop(s)
-            } catch (e: Exception) {
-                Log.w(TAG, "CL browser bridge failed to start", e)
+                BridgeServer(token, ::route, { message, error -> Log.w(TAG, message, error) }).serve(s)
+            } catch (t: Throwable) {
+                Log.w(TAG, "CL browser bridge failed to start", t)
             }
         }
     }
@@ -120,115 +114,46 @@ class HiddenBrowsers(
 
     // ------------------------------------------------------------------ control server
 
-    private fun acceptLoop(s: ServerSocket) {
-        while (!s.isClosed) {
-            val client = try { s.accept() } catch (_: Exception) { break }
-            thread(name = "cl-browser-req", isDaemon = true) { client.use { handle(it) } }
-        }
-    }
-
-    private fun handle(sock: Socket) {
-        sock.soTimeout = 20_000
-        val input = BufferedInputStream(sock.getInputStream())
-        val head = readHead(input) ?: return respond(sock, 400, err("bad request"))
-        val lines = head.split("\r\n")
-        val parts = lines.first().split(" ")
-        if (parts.size < 2) return respond(sock, 400, err("bad request"))
-        val method = parts[0]
-        val path = parts[1].substringBefore('?')
-        val headers = lines.drop(1).mapNotNull { line ->
-            val i = line.indexOf(':')
-            if (i <= 0) null else line.substring(0, i).trim().lowercase() to line.substring(i + 1).trim()
-        }.toMap()
-
-        val auth = headers["authorization"].orEmpty()
-        val expected = "Bearer $token"
-        if (!MessageDigest.isEqual(auth.toByteArray(), expected.toByteArray())) {
-            return respond(sock, 401, err("bad token"))
-        }
-        if (method != "POST") return respond(sock, 405, err("POST only"))
-
-        val length = headers["content-length"]?.toIntOrNull() ?: 0
-        if (length !in 0..MAX_BODY) return respond(sock, 413, err("body too large"))
-        val body = ByteArray(length)
-        var read = 0
-        while (read < length) {
-            val n = input.read(body, read, length - read)
-            if (n < 0) break
-            read += n
-        }
-        val json = runCatching { JSONObject(String(body, 0, read, Charsets.UTF_8).ifBlank { "{}" }) }.getOrElse { JSONObject() }
-
-        when (path) {
-            "/ping" -> respond(sock, 200, ok())
+    private fun route(path: String, body: String): BridgeServer.Reply {
+        val json = runCatching { JSONObject(body.ifBlank { "{}" }) }.getOrElse { JSONObject() }
+        return when (path) {
+            "/ping" -> reply(200, ok())
             "/create" -> {
                 val created = onMain { createView() }
-                if (created == null) respond(sock, 503, err("could not create a browser view"))
-                else respond(sock, 200, ok().put("id", created).put("marker", marker(created)))
+                if (created == null) reply(503, err("could not create a browser view"))
+                else reply(200, ok().put("id", created.first).put("marker", created.second))
             }
             "/close" -> {
                 val id = json.optString("id")
                 onMain { closeView(id) }
-                respond(sock, 200, ok())
+                reply(200, ok())
             }
             "/reset" -> {
                 onMain { closeAll() }
-                respond(sock, 200, ok())
+                reply(200, ok())
             }
-            else -> respond(sock, 404, err("no such route"))
+            else -> reply(404, err("no such route"))
         }
     }
 
-    private fun readHead(input: BufferedInputStream): String? {
-        val out = ByteArrayOutputStream()
-        var matched = 0
-        val end = byteArrayOf('\r'.code.toByte(), '\n'.code.toByte(), '\r'.code.toByte(), '\n'.code.toByte())
-        while (out.size() < MAX_HEAD) {
-            val b = input.read()
-            if (b < 0) return null
-            out.write(b)
-            matched = if (b.toByte() == end[matched]) matched + 1 else if (b.toByte() == end[0]) 1 else 0
-            if (matched == 4) return out.toString(Charsets.ISO_8859_1.name()).dropLast(4)
-        }
-        return null
-    }
-
-    private fun respond(sock: Socket, code: Int, json: JSONObject) {
-        val bytes = json.toString().toByteArray(Charsets.UTF_8)
-        val status = when (code) { 200 -> "OK"; 401 -> "Unauthorized"; 404 -> "Not Found"; else -> "Error" }
-        val out = sock.getOutputStream()
-        out.write(("HTTP/1.1 $code $status\r\nContent-Type: application/json\r\nContent-Length: ${bytes.size}\r\n" +
-            "Connection: close\r\n\r\n").toByteArray(Charsets.ISO_8859_1))
-        out.write(bytes)
-        out.flush()
-    }
+    private fun reply(code: Int, json: JSONObject) = BridgeServer.Reply(code, json.toString())
 
     private fun ok() = JSONObject().put("ok", true)
     private fun err(message: String) = JSONObject().put("ok", false).put("error", message)
 
+    /** Runs [block] on the main thread; if the main thread is too busy, it is called off (no orphan view). */
     private fun <T> onMain(block: () -> T): T? {
         if (Looper.myLooper() == Looper.getMainLooper()) return runCatching(block).getOrNull()
-        var result: T? = null
-        val latch = CountDownLatch(1)
-        main.post {
-            try {
-                if (!activity.isDestroyed) result = block()
-            } catch (e: Exception) {
-                Log.w(TAG, "CL browser bridge action failed", e)
-            } finally {
-                latch.countDown()
-            }
+        return MainCall.run({ main.post(it) }, MAIN_TIMEOUT_MS, { Log.w(TAG, "CL browser bridge action failed", it) }) {
+            if (activity.isDestroyed || stopped) null else block()
         }
-        latch.await(10, TimeUnit.SECONDS)
-        return result
     }
 
     // ------------------------------------------------------------------ views
 
-    private fun marker(id: String) = "jiuguan-$id"
-
+    /** Makes a view; returns its id and the marker cl-helper finds it by. */
     @SuppressLint("SetJavaScriptEnabled")
-    private fun createView(): String {
+    private fun createView(): Pair<String, String> {
         // cl-helper keeps at most a warm page and one working page; anything past that leaked.
         while (views.size >= MAX_VIEWS) closeView(views.keys.first())
         val id = (++nextId).toString()
@@ -255,9 +180,9 @@ class HiddenBrowsers(
         root.addView(view, 0, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         views[id] = view
         // cl-helper finds the new view in the DevTools list by this marker, in its address and its title.
-        val m = marker(id)
+        val m = BrowserMarker.of(id)
         view.loadDataWithBaseURL("about:blank#$m", "<!doctype html><title>$m</title>", "text/html", "utf-8", "about:blank#$m")
-        return id
+        return id to m
     }
 
     private fun closeView(id: String) {
@@ -339,8 +264,7 @@ class HiddenBrowsers(
     companion object {
         private const val TAG = "HiddenBrowsers"
         private const val MAX_VIEWS = 4
-        private const val MAX_HEAD = 8 * 1024
-        private const val MAX_BODY = 4 * 1024
+        private const val MAIN_TIMEOUT_MS = 10_000L
         private const val CHALLENGE_GRACE_MS = 8_000L
         private val CHALLENGE = Regex("just a moment|checking your browser|attention required|verifying you are human|请稍候", RegexOption.IGNORE_CASE)
 
