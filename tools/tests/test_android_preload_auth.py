@@ -75,7 +75,8 @@ class PreloadLocalAuthTest(unittest.TestCase):
         script.write_text(textwrap.dedent(source))
         env = {"PATH": os.environ.get("PATH", ""), "ST_PORT": str(self.port), "OTHER_PORT": str(self.other)}
         if auth_env:
-            env.update({"JIUGUAN_BASIC_AUTH": "tavern:s3cret:with:colons", "JIUGUAN_AUTH_PORT": str(self.port)})
+            env.update({"JIUGUAN_BASIC_AUTH": "tavern:s3cret:with:colons", "JIUGUAN_AUTH_PORT": str(self.port),
+                        "JIUGUAN_AUTH_REALM": f"SillyTavern (Jiuguan) 127.0.0.1:{self.port}"})
         result = subprocess.run([NODE, "--require", str(PRELOAD), str(script)],
                                 capture_output=True, text=True, env=env, timeout=30, cwd=self.tmp)
         self.assertEqual(result.returncode, 0, result.stderr)
@@ -108,7 +109,8 @@ class PreloadLocalAuthTest(unittest.TestCase):
         for name, r in out.items():
             self.assertEqual(r["status"], 401, name)
             self.assertNotIn("sillytavern", r["body"], name)
-        self.assertTrue(out["none"]["auth"].startswith("Basic realm="), out["none"])
+        # The app's WebView answers only this realm, so it must be the one the app passed in.
+        self.assertEqual(out["none"]["auth"], f'Basic realm="SillyTavern (Jiuguan) 127.0.0.1:{self.port}", charset="UTF-8"')
 
     def test_the_apps_login_gets_through(self):
         out = self.run_node(self.SERVER + """
@@ -138,14 +140,15 @@ class PreloadLocalAuthTest(unittest.TestCase):
             const r = await get(+process.env.OTHER_PORT);
             process.stdout.write(JSON.stringify({
                 other: r.status, body: r.body,
-                env: [process.env.JIUGUAN_BASIC_AUTH ?? null, process.env.JIUGUAN_AUTH_PORT ?? null],
+                env: [process.env.JIUGUAN_BASIC_AUTH ?? null, process.env.JIUGUAN_AUTH_PORT ?? null,
+                      process.env.JIUGUAN_AUTH_REALM ?? null],
             }));
             process.exit(0);
         """)
-        self.assertEqual(out, {"other": 200, "body": "other", "env": [None, None]})
+        self.assertEqual(out, {"other": 200, "body": "other", "env": [None, None, None]})
 
     def test_without_the_variables_nothing_is_guarded(self):
-        # LAN mode: SillyTavern's own basic auth does the job.
+        # LAN mode: SillyTavern's own basic auth does the job (per-user logins included).
         out = self.run_node(self.SERVER + """
             process.stdout.write(JSON.stringify(await get(P)));
             process.exit(0);

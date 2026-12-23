@@ -96,8 +96,12 @@ syncBuiltinESMExports();
 // the person (App settings shows the user name and password). Other ports are left alone.
 const LOGIN = process.env.JIUGUAN_BASIC_AUTH;
 const LOGIN_PORT = Number(process.env.JIUGUAN_AUTH_PORT);
+// The app's WebView answers only this realm (it names the app's own server), so a local server
+// with its own basic auth never gets the login. Quotes and backslashes cannot appear in it.
+const LOGIN_REALM = String(process.env.JIUGUAN_AUTH_REALM || 'SillyTavern (Jiuguan)').replace(/["\\\r\n]/g, '');
 delete process.env.JIUGUAN_BASIC_AUTH; // not for SillyTavern, its plugins or anything they start
 delete process.env.JIUGUAN_AUTH_PORT;
+delete process.env.JIUGUAN_AUTH_REALM;
 
 if (LOGIN && LOGIN_PORT > 0) {
     const crypto = require('node:crypto');
@@ -114,7 +118,7 @@ if (LOGIN && LOGIN_PORT > 0) {
         const address = typeof server.address === 'function' ? server.address() : null;
         return !!address && typeof address === 'object' && address.port === LOGIN_PORT;
     };
-    const CHALLENGE = 'Basic realm="SillyTavern (Jiuguan)", charset="UTF-8"';
+    const CHALLENGE = `Basic realm="${LOGIN_REALM}", charset="UTF-8"`;
     const refuse = (res) => {
         res.statusCode = 401;
         res.setHeader('WWW-Authenticate', CHALLENGE);

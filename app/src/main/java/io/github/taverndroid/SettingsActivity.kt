@@ -216,7 +216,9 @@ class SettingsActivity : ComponentActivity() {
                 else { prefs.port = value; ServerService.restart(this); true }
             })
         switch("允许局域网里的其他设备访问",
-            "默认关闭，只在本机 127.0.0.1 监听。打开后同一 Wi-Fi 下的电脑也能用下面的账号密码登录。",
+            "默认关闭，只在本机 127.0.0.1 监听。打开后由 SillyTavern 自己的基础认证（basic auth）检查登录：" +
+                "同一 Wi-Fi 下的电脑用下面的账号密码登录；如果 config.yaml 里开了 enableUserAccounts 和 perUserBasicAuth，" +
+                "就改用各个用户自己的账号密码（这种设置下本 app 自己没法自动登录）。",
             { prefs.lanAccess }) { prefs.lanAccess = it; ServerService.restart(this) }
         hint("酒馆的登录账号：手机上的其他 app 也能连到 127.0.0.1，所以酒馆总要登录（这个 app 自己会自动登录）。" +
             "在手机的 Chrome 里打开 http://127.0.0.1:${prefs.port} 时，Chrome 会要你输入下面的用户名和密码。")

@@ -247,7 +247,8 @@ object ServerController {
         env["JIUGUAN_PID_FILE"] = paths.pidFile.absolutePath
         if (prefs.serverPlugins) env["SILLYTAVERN_ENABLESERVERPLUGINS"] = "true"
         if (prefs.clBrowser) env["JIUGUAN_WEBVIEW_CONTROL"] = paths.browserBridge.absolutePath
-        // SillyTavern's port asks for the app's login in both modes (other apps can reach 127.0.0.1).
+        // SillyTavern's port asks for a login in both modes (other apps can reach 127.0.0.1): the
+        // app's, checked by the preload, in local mode; SillyTavern's own basic auth in LAN mode.
         env.putAll(LocalLogin.serverEnv(lan, port, prefs.lanUser, prefs.lanPassword))
         return pb
     }

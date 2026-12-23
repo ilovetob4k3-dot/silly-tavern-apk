@@ -759,8 +759,10 @@ class MainActivity : ComponentActivity() {
         }
 
         override fun onReceivedHttpAuthRequest(view: WebView, handler: HttpAuthHandler, host: String, realm: String) {
-            // SillyTavern asks for the app's login (LocalLogin); never hand it to any other site.
-            if (LocalLogin.answersChallenge(host)) handler.proceed(prefs.lanUser, prefs.lanPassword) else handler.cancel()
+            // SillyTavern asks for the app's login (LocalLogin). Never hand it to any other site or
+            // local server, and never resend a refused one (WebView would ask again and again).
+            val ours = LocalLogin.realm(prefs.lanAccess, prefs.port)
+            if (LocalLogin.answersChallenge(host, realm, ours, handler.useHttpAuthUsernamePassword())) handler.proceed(prefs.lanUser, prefs.lanPassword) else handler.cancel()
         }
 
         override fun onRenderProcessGone(view: WebView, detail: android.webkit.RenderProcessGoneDetail): Boolean {
