@@ -12,23 +12,38 @@ object WebDebugging {
 }
 
 /**
- * cl-helper's use of the DevTools bridge: from any bridge request for [leaseMs], and for as long as
- * any hidden view exists. Main thread only; times are SystemClock.uptimeMillis().
+ * cl-helper's use of the DevTools bridge: for [leaseMs] after any bridge request, and while a hidden
+ * view exists, as long as some bridge request came in the last [viewIdleMs] (a view cl-helper leaked
+ * must not keep debugging on for the whole server run). Ends for good with [end] (bridge stopped).
+ * Main thread only; times are SystemClock.uptimeMillis().
  */
-class DevToolsLease(private val leaseMs: Long = LEASE_MS) {
-    private var until = Long.MIN_VALUE
+class DevToolsLease(private val leaseMs: Long = LEASE_MS, private val viewIdleMs: Long = VIEW_IDLE_MS) {
+    private var lastTouch: Long? = null
+    private var ended = false
 
     fun touch(now: Long) {
-        until = maxOf(until, now + leaseMs)
+        if (!ended) lastTouch = now
     }
 
-    fun inUse(now: Long, views: Int): Boolean = views > 0 || now < until
+    fun end() {
+        ended = true
+    }
 
-    /** How long until [inUse] may turn false by itself, or null if the lease already ran out. */
-    fun recheckIn(now: Long): Long? = if (now < until) until - now else null
+    fun inUse(now: Long, views: Int): Boolean = until(views)?.let { now < it } ?: false
+
+    /** How long until [inUse] turns false by itself, or null if it already is. */
+    fun recheckIn(now: Long, views: Int): Long? = until(views)?.takeIf { now < it }?.let { it - now }
+
+    private fun until(views: Int): Long? {
+        val touched = lastTouch ?: return null
+        if (ended) return null
+        return touched + if (views > 0) maxOf(leaseMs, viewIdleMs) else leaseMs
+    }
 
     companion object {
         /** cl-helper asks DevTools right after /ping or /reset, then makes a view within seconds. */
         const val LEASE_MS = 30_000L
+        /** cl-helper's warm page waits 5 minutes for reuse; a view idle for longer than this does not count. */
+        const val VIEW_IDLE_MS = 600_000L
     }
 }

@@ -32,14 +32,40 @@ class WebDebuggingTest {
 
     @Test
     fun aBridgeRequestOpensAShortLeaseThatViewsExtend() {
-        val lease = DevToolsLease(leaseMs = 30_000)
+        val lease = DevToolsLease(leaseMs = 30_000, viewIdleMs = 600_000)
         assertFalse("nothing asked yet", lease.inUse(now = 1_000, views = 0))
         lease.touch(now = 1_000) // cl-helper's /ping or /reset, then DevTools /json/version
         assertTrue(lease.inUse(now = 20_000, views = 0))
-        assertEquals(11_000L, lease.recheckIn(now = 20_000))
+        assertEquals(11_000L, lease.recheckIn(now = 20_000, views = 0))
         // A warm page kept for minutes keeps it on until it is closed.
         assertTrue(lease.inUse(now = 300_000, views = 1))
         assertFalse("off once the last view is closed and the lease ran out", lease.inUse(now = 300_000, views = 0))
-        assertNull(lease.recheckIn(now = 300_000))
+        assertNull(lease.recheckIn(now = 300_000, views = 0))
+    }
+
+    @Test
+    fun viewsIdleForMoreThanTenMinutesNoLongerKeepItOn() {
+        // A view cl-helper leaked (or forgot) must not keep debugging on for the rest of the run.
+        val lease = DevToolsLease(leaseMs = 30_000, viewIdleMs = 600_000)
+        lease.touch(now = 1_000)
+        assertTrue(lease.inUse(now = 600_000, views = 1))
+        assertFalse(lease.inUse(now = 601_001, views = 1))
+        // The activity is told when that happens.
+        assertEquals(581_000L, lease.recheckIn(now = 20_000, views = 1))
+        assertNull(lease.recheckIn(now = 601_001, views = 1))
+        // Any bridge request counts as use again.
+        lease.touch(now = 700_000)
+        assertTrue(lease.inUse(now = 1_200_000, views = 1))
+    }
+
+    @Test
+    fun afterStopNothingKeepsItOn() {
+        // stop() with no views (the activity going away within 30 s of a request) must still end it.
+        val lease = DevToolsLease(leaseMs = 30_000, viewIdleMs = 600_000)
+        lease.touch(now = 1_000)
+        lease.end()
+        assertFalse(lease.inUse(now = 2_000, views = 0))
+        assertFalse(lease.inUse(now = 2_000, views = 3))
+        assertNull(lease.recheckIn(now = 2_000, views = 3))
     }
 }

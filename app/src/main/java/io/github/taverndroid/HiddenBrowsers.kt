@@ -115,6 +115,9 @@ class HiddenBrowsers(
         server = null
         paths.browserBridge.delete()
         closeAll()
+        // Debugging goes off now, also when no view existed (closeView never told the activity).
+        lease.end()
+        devToolsChanged()
         main.removeCallbacks(recheck)
         root.removeView(layer)
     }
@@ -126,7 +129,7 @@ class HiddenBrowsers(
     private fun devToolsChanged() {
         onDevToolsChanged()
         main.removeCallbacks(recheck)
-        lease.recheckIn(SystemClock.uptimeMillis())?.let { main.postDelayed(recheck, it + 50) }
+        lease.recheckIn(SystemClock.uptimeMillis(), views.size)?.let { main.postDelayed(recheck, it + 50) }
     }
 
     /** Main thread. cl-helper sent a request: it is about to use DevTools. */
