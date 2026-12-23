@@ -865,7 +865,9 @@ class MainActivity : ComponentActivity() {
                         webView.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_ESCAPE))
                         webView.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_ESCAPE))
                     }
-                    // Character Library: one history step closes its top layer.
+                    // Character Library closed its top layer itself.
+                    "\"handled\"" -> Unit
+                    // Older Character Library: one history step closes its top layer.
                     "\"history\"" -> if (webView.canGoBack()) webView.goBack() else moveTaskToBack(true)
                     // Character Library with nothing open: back to SillyTavern, past leftover #g entries.
                     "\"leave\"" -> leavePage()
