@@ -7,11 +7,15 @@
 # SillyTavern has no native Node modules (onnxruntime ships as WebAssembly), so node_modules
 # installed on this machine run unchanged on the phone.
 #
-# Usage: tools/stage_st_bundle.sh <sillytavern-tag>      e.g. tools/stage_st_bundle.sh 1.20.1
+# Local builds and .github/workflows/build-cl.yml both build the release pinned in
+# runtime/st-release.txt, so an APK from either path carries the same SillyTavern.
+#
+# Usage: tools/stage_st_bundle.sh [sillytavern-tag]      (default: runtime/st-release.txt)
 # Needs: git, node + npm, patch, zip, python3
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-TAG="${1:?usage: $0 <sillytavern-tag>}"
+TAG="${1:-$(tr -d '[:space:]' < "$ROOT/runtime/st-release.txt")}"
+[ -n "$TAG" ] || { echo "usage: $0 [sillytavern-tag] (or put the tag in runtime/st-release.txt)" >&2; exit 2; }
 ASSETS="$ROOT/app/src/main/assets"
 WORK="$(mktemp -d "${TMPDIR:-/tmp}/st-bundle.XXXXXX")"
 trap 'rm -rf -- "$WORK"' EXIT

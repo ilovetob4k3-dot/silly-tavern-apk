@@ -74,6 +74,7 @@ SillyTavern listens only on `127.0.0.1` on the phone itself and is not exposed t
 - [Troubleshooting](#troubleshooting)
 - [Changes from the original TavernDroid](#changes-from-the-original-taverndroid)
 - [Building it yourself](#building-it-yourself)
+- [CL builds (Character Library)](#cl-builds-character-library)
 - [Phone test checklist](#phone-test-checklist)
 - [Source layout](#source-layout)
 - [License](#license)
@@ -268,7 +269,7 @@ The first line of App settings → 后台运行 shows whether it's currently unr
   - "Killed by the system, most likely low on memory": close some background apps, or raise the Node.js memory limit under 高级.
 - The interface looks wrong: App settings → 高级 → 清除前端编译缓存 (Clear the frontend build cache).
 - Program files are damaged: App settings → SillyTavern 本体 → 修复程序文件 (Repair program files) (your data isn't touched).
-- A local build failed: start with the first failing step in the terminal. This repository's Actions only check public source; they do not build or sign APKs.
+- A local build failed: start with the first failing step in the terminal. `.github/workflows/checks.yml` only checks public source; `.github/workflows/build-cl.yml` builds a signed CL APK when you run it by hand (see [CL builds](#cl-builds-character-library)).
 - Going deeper (phone connected to a computer with USB debugging on): `adb logcat -s Jiuguan` shows the app's own log; after turning on 网页调试 (Web debugging) under App settings → 高级, open `chrome://inspect` in Chrome on the computer to debug the SillyTavern page.
 
 ---
@@ -278,7 +279,7 @@ The first line of App settings → 后台运行 shows whether it's currently unr
 | | Original TavernDroid | Jiuguan |
 |---|---|---|
 | Name, language | TavernDroid, English | 「酒馆」, all Chinese, new splash screen and icon |
-| Package name | `io.github.taverndroid` | `io.github.jiuguan` (both can be installed side by side without affecting each other) |
+| Package name | `io.github.taverndroid` | `io.github.jiuguan` (both can be installed side by side without affecting each other); this fork's CL builds are `io.github.jiuguan.cl`, so they install beside the official app too |
 | PIN lock | 6-digit PIN forced on first launch, auto-lock after 5 minutes idle | Removed; open and use |
 | Background | Can be set to keep running after being swiped away and to start at boot | Like any other app: starts only when opened; keeps running when you switch to another app; swiping it away in Recents ends everything (Node process, foreground service, wake lock, app process). No start at boot |
 | Screen | Plain fullscreen | Status bar and navigation bar can be hidden separately; 80%–150% overall scale slider; padding for notches and rounded corners; layout shrinks for the keyboard; landscape |
@@ -289,7 +290,7 @@ The first line of App settings → 后台运行 shows whether it's currently unr
 | Upgrading SillyTavern | Only by waiting for a new APK | Upgrade inside the app (automatic backup → download → install dependencies on the phone → switch over); you can go back to the version bundled with the APK at any time |
 | Camera | Not supported | A "take photo" option when picking images |
 | Signing | Configure it yourself | Releases are signed with a fixed key, so new versions install over old ones without losing data |
-| Building | Built by hand on the author's Mac | Fixed local build, manually published after verification |
+| Building | Built by hand on the author's Mac | Fixed local build, manually published after verification; CL builds also from GitHub Actions (`build-cl.yml`) |
 
 It starts from the original SillyTavern (1.19.0 by default; the build scripts refuse versions below 1.18.0), then applies the two small, dated changes listed under `patches/`: one fixes sending after a swipe race, and one prominently links to this modified build's source from the Web UI.
 
@@ -297,7 +298,7 @@ It starts from the original SillyTavern (1.19.0 by default; the build scripts re
 
 ## Building it yourself
 
-This repository does not automatically build or sign APKs on GitHub. Official APKs under Releases are built locally with a fixed key, checked for signature, package name, version and architecture, then uploaded manually. Actions only runs source checks that never receive signing material.
+Official Jiuguan APKs (upstream's Releases) are built locally with a fixed key, checked for signature, package name, version and architecture, then uploaded manually. This fork also has `.github/workflows/build-cl.yml`, which builds and signs a CL APK on GitHub when you run it from the Actions tab; see [CL builds](#cl-builds-character-library). The source checks (`checks.yml`) never receive signing material.
 
 On Linux (or WSL on Windows), install JDK 17, the Android SDK (platform 35, build-tools 35), Node.js 22, `python3`, `git`, `patch`, `dpkg-deb` and `zip`. Then run `tools/fetch_termux.sh`, clone SillyTavern 1.19.0 and install its dependencies, run `tools/prepare.sh`, and finally run Gradle. `runtime/termux-packages.tsv` locks the exact runtime versions and SHA-256 values. Termux is a rolling repository; if an old binary has been removed, place the matching package in `vendor/debs/` or rebuild it from the pinned recipes recorded under `runtime/` instead of silently substituting another version.
 
@@ -315,6 +316,21 @@ keyPassword=the same password as above
 > Never commit the key file or its passwords, and never give them to anyone: whoever has them can build a package that installs over your app and reads its chats and API keys. A lost key cannot be recovered; replacing it requires uninstalling the app.
 
 The full flow is: verify and prepare the locked Termux runtime → clone SillyTavern 1.19.0 and run `npm ci` → use `tools/prepare.sh` to verify licenses, apply patches and package it → build and sign with Gradle → create the source archive published beside the APK with `tools/build_source_bundle.py`.
+
+---
+
+## CL builds (Character Library)
+
+This fork adds a browser bridge for the Character Library (CL) extension. Its builds:
+
+- are the package `io.github.jiuguan.cl`, so they install beside the official app (with their own data);
+- reuse the runtime (Node.js, git, npm, Termux libraries) of the official release pinned in `runtime/official-release.txt`. That file pins each release's APK and `…-corresponding-source.zip` by SHA-256; `tools/fetch_official.sh` refuses any other release and any download with another hash;
+- ship the SillyTavern release pinned in `runtime/st-release.txt`, with this repository's `patches/`, built by `tools/stage_st_bundle.sh`. Local builds and GitHub builds use the same pin, so both ship the same SillyTavern. The app never unpacks an older bundled SillyTavern over a newer installed one (it keeps the installed one and says so in the log; 恢复到安装包自带版本 still forces it).
+
+Building locally: `tools/stage_official_runtime.sh`, then `tools/stage_st_bundle.sh`, then Gradle as above.
+Building on GitHub: add the `KEYSTORE_B64` and `KEYSTORE_PASSWORD` repository secrets, then Actions → Build CL APK → Run workflow. It publishes a release with the signed APK.
+
+Corresponding source of a CL APK: this repository at the commit it was built from (app code and SillyTavern patches), SillyTavern's release tag, and, for the runtime binaries (GPL: git, less, libiconv and the Termux recipes), upstream's `jiuguan-<tag>-st<version>-corresponding-source.zip` for the pinned release, at `https://github.com/Mtaisha/silly-tavern-apk/releases/download/<tag>/`. Releases made by `build-cl.yml` attach a copy as `jiuguan-cl-<version>-runtime-corresponding-source.zip`; for a release you publish yourself, fetch it with `tools/fetch_official.sh source <file>` and attach it. The app's 开源许可 (Open-source licenses) screen says the same.
 
 ---
 
@@ -396,6 +412,6 @@ st/logs/         logs
 
 GNU AGPL-3.0 (see `LICENSE`), the same as upstream TavernDroid and SillyTavern. The Jiuguan project modified SillyTavern on 2026-10-18; [`patches/README.md`](patches/README.md) records each change and date. Both the native app and the LAN-accessible Web welcome panel link to this repository's source.
 
-The exact Termux binary versions, hashes, licenses, homepages and immutable build recipes are recorded under `runtime/`. A build fails if a license body is missing, a binary hash drifts, or a package contains only a “see another file” placeholder. Complete notices are packaged under App settings → 关于 (About) → 开源许可 (Open-source licenses). Every signed Release also publishes `jiuguan-*-corresponding-source.zip` beside the APK, containing the exact Jiuguan, SillyTavern, Git, less and libiconv sources plus the pinned Termux build scripts. The Pinyon Script splash lettering's SIL OFL 1.1 license is packaged too.
+The exact Termux binary versions, hashes, licenses, homepages and immutable build recipes are recorded under `runtime/`. A build fails if a license body is missing, a binary hash drifts, or a package contains only a “see another file” placeholder. Complete notices are packaged under App settings → 关于 (About) → 开源许可 (Open-source licenses). Every signed official Release also publishes `jiuguan-*-corresponding-source.zip` beside the APK, containing the exact Jiuguan, SillyTavern, Git, less and libiconv sources plus the pinned Termux build scripts. For CL builds, see [CL builds](#cl-builds-character-library). The Pinyon Script splash lettering's SIL OFL 1.1 license is packaged too.
 
 This project is not affiliated with the SillyTavern team or the TavernDroid author.

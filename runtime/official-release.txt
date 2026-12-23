@@ -1,1 +1,6 @@
-v1.0.26102717
+# The official Jiuguan release whose runtime (Node.js, git, npm, Termux libraries) CL builds reuse.
+# One release per line, the first is the default: tag, APK asset, its SHA-256, the release's
+# corresponding-source zip, its SHA-256. tools/fetch_official.sh refuses any other release and any
+# download with another hash. These hashes were taken from the assets as GitHub serves them on
+# 2026-12-23 (and match a copy downloaded on 2026-12-20).
+v1.0.26102717 jiuguan-1.0.26102717-st1.19.0-arm64.apk 94fe73512fbea012ab1558d53f2ebe7ebf41261b688c26f160e0a904e58629ac jiuguan-1.0.26102717-st1.19.0-corresponding-source.zip a7bfc588967b2036f25c4b1d7fdeeb6ad088ce4d9e1d1efc037a5a69052d0401

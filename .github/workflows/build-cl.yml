@@ -5,13 +5,17 @@
 #   KEYSTORE_PASSWORD  its password
 # Without them it stops before building, so it never produces an APK signed with a stray key
 # (which could not update your installed app).
+#
+# It ships what a local build ships: the runtime of the official release pinned (with SHA-256) in
+# runtime/official-release.txt, and the SillyTavern release pinned in runtime/st-release.txt. The
+# runtime's corresponding source (GPL: git, Termux libraries) is attached beside the APK.
 name: Build CL APK
 
 on:
   workflow_dispatch:
     inputs:
       official_release:
-        description: Official Jiuguan release whose runtime to reuse (blank = runtime/official-release.txt)
+        description: Official Jiuguan release whose runtime to reuse (blank = the first in runtime/official-release.txt; any other must be pinned there too)
         required: false
 
 permissions:
@@ -33,8 +37,11 @@ jobs:
           fi
 
       - name: Checkout
-        # actions/checkout v4.4.0
+        # actions/checkout v4.4.0. persist-credentials: false keeps the write token out of .git/config
+        # for the build; only the publish step gets it.
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
 
       - name: JDK 17
         # preinstalled on GitHub's Ubuntu runners
@@ -44,7 +51,20 @@ jobs:
         run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;35.0.0" > /dev/null
 
       - name: Stage the official runtime
-        run: bash tools/stage_official_runtime.sh ${{ github.event.inputs.official_release }}
+        env:
+          OFFICIAL_RELEASE: ${{ inputs.official_release }}
+        run: bash tools/stage_official_runtime.sh "$OFFICIAL_RELEASE"
+
+      - name: Fetch the runtime's corresponding source
+        env:
+          OFFICIAL_RELEASE: ${{ inputs.official_release }}
+        run: bash tools/fetch_official.sh source build-cl/runtime-corresponding-source.zip "$OFFICIAL_RELEASE"
+
+      - name: Stage SillyTavern (runtime/st-release.txt)
+        # Node.js and npm are preinstalled on GitHub's Ubuntu runners.
+        run: |
+          node --version
+          bash tools/stage_st_bundle.sh
 
       - name: Signing config
         env:
@@ -59,7 +79,11 @@ jobs:
       - name: Build
         run: |
           export VERSION_CODE=$(TZ=Asia/Shanghai date +%y%m%d%H)
-          export VERSION_NAME=1.0.$VERSION_CODE-cl
+          # Two runs in the same hour share VERSION_CODE; the run number (and a re-run's attempt)
+          # keeps their names, and so their release tags, apart.
+          VERSION_NAME="1.0.$VERSION_CODE-cl.$GITHUB_RUN_NUMBER"
+          if [ "${GITHUB_RUN_ATTEMPT:-1}" != 1 ]; then VERSION_NAME="$VERSION_NAME.$GITHUB_RUN_ATTEMPT"; fi
+          export VERSION_NAME
           echo "VERSION_NAME=$VERSION_NAME" >> "$GITHUB_ENV"
           bash ./gradlew --no-daemon assembleRelease
           mv app/build/outputs/apk/release/app-release.apk "jiuguan-cl-$VERSION_NAME-arm64.apk"
@@ -67,9 +91,14 @@ jobs:
       - name: Publish release
         env:
           GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
         run: |
-          gh release create "v$VERSION_NAME" "jiuguan-cl-$VERSION_NAME-arm64.apk" \
-            --title "$VERSION_NAME" --notes "CL build from ${GITHUB_SHA::7}. Source: this repository at that commit."
+          SOURCE_ZIP="jiuguan-cl-$VERSION_NAME-runtime-corresponding-source.zip"
+          cp build-cl/runtime-corresponding-source.zip "$SOURCE_ZIP"
+          ST_TAG="$(tr -d '[:space:]' < runtime/st-release.txt)"
+          gh release create "v$VERSION_NAME" "jiuguan-cl-$VERSION_NAME-arm64.apk" "$SOURCE_ZIP" \
+            --title "$VERSION_NAME" \
+            --notes "CL build from ${GITHUB_SHA::7}. Source: this repository at that commit (app and SillyTavern patches), SillyTavern $ST_TAG from https://github.com/SillyTavern/SillyTavern, and $SOURCE_ZIP for the runtime binaries."
 
       - name: Remove signing material
         if: always()
