@@ -42,10 +42,10 @@ class TavernDroidBackTest(unittest.TestCase):
         self.assertEqual(out["answer"], "leave")
         self.assertEqual(out["calls"], ["clCloseTopLayer"])
 
-    def test_cl_hook_that_throws_falls_back_to_the_older_behaviour(self):
-        self.assertEqual(self.back(clCloseTopLayer="throw")["answer"], "history")
-        self.assertEqual(self.back(clCloseTopLayer="throw", clHasOpenLayer=False)["answer"], "leave")
-        self.assertEqual(self.back(clCloseTopLayer="throw", clHasOpenLayer=True)["answer"], "history")
+    def test_cl_hook_that_throws_keeps_the_page(self):
+        # CL's contract: a throw means stay on the page and do nothing more (never leave by accident).
+        self.assertEqual(self.back(clCloseTopLayer="throw")["answer"], "handled")
+        self.assertEqual(self.back(clCloseTopLayer="throw", clHasOpenLayer=False)["answer"], "handled")
 
     # ---- older Character Library: keeps the clHasOpenLayer / history behaviour
 

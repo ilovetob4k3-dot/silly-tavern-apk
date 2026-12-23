@@ -295,16 +295,17 @@
         // Character Library's own page (library.html, no #sheld):
         //  - CL 7.4+ has clCloseTopLayer(): it closes its top layer right away and says whether it
         //    closed one. 'handled' = done; nothing closed = 'leave' (the app goes back to SillyTavern).
-        //  - older CL has only clHasOpenLayer() and keeps its back stack in history (#g1, #g2...):
-        //    'history' asks the app for one history step, which closes the top layer.
+        //    If it throws, stay on the page: leaving would throw away CL's results and scroll.
+        //  - older CL (or CL without the hook) has only clHasOpenLayer() and keeps its back stack in
+        //    history (#g1, #g2...): 'history' asks the app for one step, which closes the top layer.
         // A page with neither (ST's /login, say) falls through to the old answer below.
         if (!document.getElementById('sheld')) {
-            const closeTop = window.clCloseTopLayer;
-            if (typeof closeTop === 'function') {
+            if (typeof window.clCloseTopLayer === 'function') {
                 try {
-                    return closeTop() ? 'handled' : 'leave';
+                    return window.clCloseTopLayer() ? 'handled' : 'leave';
                 } catch (error) {
-                    console.warn('[酒馆] clCloseTopLayer failed', error); // fall back to the older hook
+                    console.warn('[酒馆] clCloseTopLayer failed', error);
+                    return 'handled';
                 }
             }
             if (typeof window.clHasOpenLayer === 'function') {
@@ -314,7 +315,6 @@
                     return 'history';
                 }
             }
-            if (typeof closeTop === 'function') return 'history';
         }
         if (document.querySelector('dialog[open]')) return true;
         const selectors = [
