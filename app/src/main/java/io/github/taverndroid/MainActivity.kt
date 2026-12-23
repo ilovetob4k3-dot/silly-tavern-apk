@@ -759,7 +759,8 @@ class MainActivity : ComponentActivity() {
         }
 
         override fun onReceivedHttpAuthRequest(view: WebView, handler: HttpAuthHandler, host: String, realm: String) {
-            if (prefs.lanAccess) handler.proceed(prefs.lanUser, prefs.lanPassword) else handler.cancel()
+            // SillyTavern asks for the app's login (LocalLogin); never hand it to any other site.
+            if (LocalLogin.answersChallenge(host)) handler.proceed(prefs.lanUser, prefs.lanPassword) else handler.cancel()
         }
 
         override fun onRenderProcessGone(view: WebView, detail: android.webkit.RenderProcessGoneDetail): Boolean {
@@ -911,9 +912,8 @@ class MainActivity : ComponentActivity() {
                 val connection = URL(url).openConnection() as HttpURLConnection
                 connection.setRequestProperty("User-Agent", userAgent)
                 CookieManager.getInstance().getCookie(url)?.let { connection.setRequestProperty("Cookie", it) }
-                if (prefs.lanAccess && isLocal(Uri.parse(url))) {
-                    val token = Base64.encodeToString("${prefs.lanUser}:${prefs.lanPassword}".toByteArray(), Base64.NO_WRAP)
-                    connection.setRequestProperty("Authorization", "Basic $token")
+                if (isLocal(Uri.parse(url))) {
+                    connection.setRequestProperty("Authorization", LocalLogin.header(prefs.lanUser, prefs.lanPassword))
                 }
                 val dir = StPaths(this@MainActivity).downloads.apply { mkdirs() }
                 val temp = File.createTempFile("dl", null, dir)

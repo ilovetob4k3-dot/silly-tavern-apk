@@ -57,7 +57,7 @@ The package contains your API keys, so don't share it or upload it anywhere. For
 - Back button: first closes open panels / popups in SillyTavern; if there's nothing to close, it sends the app to the background (it keeps running).
 - Where App settings are: ☰ menu at the bottom left of SillyTavern → 酒馆 App 设置; or long-press the home screen icon → App 设置.
 
-SillyTavern listens only on `127.0.0.1` on the phone itself and is not exposed to your local network by default (you can turn that on under App settings → 高级 (Advanced)).
+SillyTavern listens only on `127.0.0.1` on the phone itself and is not exposed to your local network by default (you can turn that on under App settings → 高级 (Advanced)). Other apps on the phone can reach `127.0.0.1` too, so SillyTavern always asks for a login: the app logs in by itself, and App settings → 高级 shows the user name and password (with copy buttons). To open SillyTavern in Chrome on the phone, go to `http://127.0.0.1:8800` and enter them when Chrome asks.
 
 ---
 
