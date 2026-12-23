@@ -3,11 +3,15 @@ package io.github.taverndroid
 import android.annotation.SuppressLint
 import android.app.Activity
 import android.graphics.Color
+import android.net.LocalSocket
+import android.net.LocalSocketAddress
 import android.os.Handler
 import android.os.Looper
 import android.os.Process
+import android.os.SystemClock
 import android.util.Log
 import android.view.Gravity
+import android.view.View
 import android.view.ViewGroup
 import android.webkit.CookieManager
 import android.webkit.RenderProcessGoneDetail
@@ -23,16 +27,11 @@ import android.widget.TextView
 import androidx.webkit.WebSettingsCompat
 import androidx.webkit.WebViewFeature
 import org.json.JSONObject
-import java.io.BufferedInputStream
-import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.IOException
 import java.net.InetAddress
 import java.net.ServerSocket
-import java.net.Socket
-import java.security.MessageDigest
 import java.security.SecureRandom
-import java.util.concurrent.CountDownLatch
-import java.util.concurrent.TimeUnit
 import kotlin.concurrent.thread
 
 /**
@@ -43,19 +42,26 @@ import kotlin.concurrent.thread
  *  - This class answers a tiny HTTP control server on 127.0.0.1 (random port, random token) with
  *    /create, /close, /reset and /ping, and writes port, token and our pid to [StPaths.browserBridge].
  *    The server process gets that file's path as JIUGUAN_WEBVIEW_CONTROL.
- *  - Every WebView in the app is debuggable while the CL browser switch is on. Android serves the
- *    DevTools protocol for them on the abstract socket webview_devtools_remote_<pid>, and accepts
- *    only this app's own processes (and adb). cl-helper's jiuguan-webview.js talks to the views
- *    there; a new view is found by the marker in its about:blank#jiuguan-<id> address.
+ *  - While cl-helper uses the bridge (from any request, for [DevToolsLease.LEASE_MS], and while any
+ *    hidden view exists) the app's WebViews are debuggable ([WebDebugging]); otherwise not. Android
+ *    serves the DevTools protocol for them on the abstract socket webview_devtools_remote_<pid>, and
+ *    accepts only this app's own processes (and adb). cl-helper's jiuguan-webview.js talks to the
+ *    views there; a new view is found by the marker in its about:blank#jiuguan-<id>-<nonce> address.
  *
- * The views sit behind the SillyTavern page, so they render like a foreground tab. When Cloudflare
- * stops at an interactive check that does not clear by itself, the view is shown with a bar on top
- * so the person can finish it, and it hides itself again once the page moves on.
+ * The views sit in their own layer behind the SillyTavern page, so they render like a foreground
+ * tab. The layer is hidden whenever that page is not on screen (splash, error, "processing data"),
+ * so the views never show through or take taps, and it is kept out of the accessibility tree. When
+ * the server leaves Running, the cl-helper that owned the views is gone, so they are all closed
+ * ([HiddenViewPolicy]). When Cloudflare stops at an interactive check that does not clear by
+ * itself, the view is shown over the SillyTavern page with a bar on top so the person can finish
+ * it, and it hides itself again once the page moves on.
  */
 class HiddenBrowsers(
     private val activity: Activity,
     private val root: FrameLayout,
     private val paths: StPaths,
+    /** Main thread: [devToolsInUse] may have changed; the activity re-applies WebView debugging. */
+    private val onDevToolsChanged: () -> Unit = {},
 ) {
     private val main = Handler(Looper.getMainLooper())
     private val token = ByteArray(24).also { SecureRandom().nextBytes(it) }.joinToString("") { "%02x".format(it) }
@@ -67,6 +73,20 @@ class HiddenBrowsers(
     private var nextId = 0
     private var shownId: String? = null
     private var panel: LinearLayout? = null
+    private var pageOnScreen = false
+    private val lease = DevToolsLease()
+    private val recheck = Runnable { devToolsChanged() }
+    /** A check that needed the person while the page was away; put on screen when it is back. */
+    private var deferredCheck: String? = null
+    private val policy = HiddenViewPolicy()
+
+    /** The hidden views' own layer, under the SillyTavern page. Never for the person to see or reach. */
+    private val layer = FrameLayout(activity).apply {
+        visibility = View.INVISIBLE
+        importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+    }.also {
+        root.addView(it, 0, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+    }
 
     @Volatile private var stopped = false
 
@@ -81,19 +101,82 @@ class HiddenBrowsers(
                     writeBridgeFile(s.localPort)
                 }
                 Log.i(TAG, "CL browser bridge on 127.0.0.1:${s.localPort}")
-                acceptLoop(s)
-            } catch (e: Exception) {
-                Log.w(TAG, "CL browser bridge failed to start", e)
+                BridgeServer(token, ::route, { message, error -> Log.w(TAG, message, error) }).serve(s)
+            } catch (t: Throwable) {
+                Log.w(TAG, "CL browser bridge failed to start", t)
             }
         }
     }
 
+    /** Main thread. Stops the bridge and closes every view; this object is not used again. */
     fun stop() {
         synchronized(this) { stopped = true }
         runCatching { server?.close() }
         server = null
         paths.browserBridge.delete()
         closeAll()
+        main.removeCallbacks(recheck)
+        root.removeView(layer)
+    }
+
+    /** Main thread. Whether cl-helper is using the DevTools bridge right now. */
+    val devToolsInUse: Boolean
+        get() = !stopped && lease.inUse(SystemClock.uptimeMillis(), views.size)
+
+    private fun devToolsChanged() {
+        onDevToolsChanged()
+        main.removeCallbacks(recheck)
+        lease.recheckIn(SystemClock.uptimeMillis())?.let { main.postDelayed(recheck, it + 50) }
+    }
+
+    /** Main thread. cl-helper sent a request: it is about to use DevTools. */
+    private fun bridgeUsed() {
+        lease.touch(SystemClock.uptimeMillis())
+        devToolsChanged()
+    }
+
+    /**
+     * Bridge thread. cl-helper asks DevTools right after /ping or /reset (without retrying), so
+     * answer only once the debugging socket takes connections. Same-app connections are allowed.
+     */
+    private fun waitForDevTools() {
+        val address = LocalSocketAddress("webview_devtools_remote_${Process.myPid()}", LocalSocketAddress.Namespace.ABSTRACT)
+        val deadline = SystemClock.uptimeMillis() + DEVTOOLS_WAIT_MS
+        while (true) {
+            try {
+                LocalSocket().use { it.connect(address) }
+                return
+            } catch (_: IOException) {
+                if (SystemClock.uptimeMillis() >= deadline) {
+                    Log.w(TAG, "WebView debugging socket did not come up")
+                    return
+                }
+                Thread.sleep(50)
+            }
+        }
+    }
+
+    /** Main thread. Every server state; when the server leaves Running, its cl-helper's views go. */
+    fun onServerState(state: ServerController.State) {
+        if (policy.closeViewsFor(state) && views.isNotEmpty()) {
+            Log.i(TAG, "Server left run; closing ${views.size} CL browser view(s)")
+            closeAll()
+        }
+    }
+
+    /** Main thread. Whether the SillyTavern page is on screen (false while the splash or a status screen shows). */
+    fun setPageOnScreen(onScreen: Boolean) {
+        if (pageOnScreen == onScreen) return
+        pageOnScreen = onScreen
+        if (!onScreen) shownId?.let { id ->
+            hide(id)
+            deferredCheck = id
+        }
+        updateLayer()
+        if (onScreen) deferredCheck?.let { id ->
+            deferredCheck = null
+            if (stillAChallenge(id) && HiddenViewPolicy.mayShowCheck(pageOnScreen, shownId != null)) show(id)
+        }
     }
 
     /** Back while a check is on screen hides it; returns whether it did. */
@@ -120,115 +203,62 @@ class HiddenBrowsers(
 
     // ------------------------------------------------------------------ control server
 
-    private fun acceptLoop(s: ServerSocket) {
-        while (!s.isClosed) {
-            val client = try { s.accept() } catch (_: Exception) { break }
-            thread(name = "cl-browser-req", isDaemon = true) { client.use { handle(it) } }
-        }
-    }
-
-    private fun handle(sock: Socket) {
-        sock.soTimeout = 20_000
-        val input = BufferedInputStream(sock.getInputStream())
-        val head = readHead(input) ?: return respond(sock, 400, err("bad request"))
-        val lines = head.split("\r\n")
-        val parts = lines.first().split(" ")
-        if (parts.size < 2) return respond(sock, 400, err("bad request"))
-        val method = parts[0]
-        val path = parts[1].substringBefore('?')
-        val headers = lines.drop(1).mapNotNull { line ->
-            val i = line.indexOf(':')
-            if (i <= 0) null else line.substring(0, i).trim().lowercase() to line.substring(i + 1).trim()
-        }.toMap()
-
-        val auth = headers["authorization"].orEmpty()
-        val expected = "Bearer $token"
-        if (!MessageDigest.isEqual(auth.toByteArray(), expected.toByteArray())) {
-            return respond(sock, 401, err("bad token"))
-        }
-        if (method != "POST") return respond(sock, 405, err("POST only"))
-
-        val length = headers["content-length"]?.toIntOrNull() ?: 0
-        if (length !in 0..MAX_BODY) return respond(sock, 413, err("body too large"))
-        val body = ByteArray(length)
-        var read = 0
-        while (read < length) {
-            val n = input.read(body, read, length - read)
-            if (n < 0) break
-            read += n
-        }
-        val json = runCatching { JSONObject(String(body, 0, read, Charsets.UTF_8).ifBlank { "{}" }) }.getOrElse { JSONObject() }
-
-        when (path) {
-            "/ping" -> respond(sock, 200, ok())
+    private fun route(path: String, body: String): BridgeServer.Reply {
+        val json = runCatching { JSONObject(body.ifBlank { "{}" }) }.getOrElse { JSONObject() }
+        // Every request (the token was checked) means cl-helper is at work: debugging on for a while.
+        onMain { bridgeUsed() }
+        return when (path) {
+            "/ping" -> {
+                waitForDevTools()
+                reply(200, ok())
+            }
             "/create" -> {
                 val created = onMain { createView() }
-                if (created == null) respond(sock, 503, err("could not create a browser view"))
-                else respond(sock, 200, ok().put("id", created).put("marker", marker(created)))
+                if (created == null) return reply(503, err("could not create a browser view"))
+                waitForDevTools()
+                reply(200, ok().put("id", created.first).put("marker", created.second))
             }
             "/close" -> {
                 val id = json.optString("id")
                 onMain { closeView(id) }
-                respond(sock, 200, ok())
+                reply(200, ok())
             }
             "/reset" -> {
                 onMain { closeAll() }
-                respond(sock, 200, ok())
+                waitForDevTools()
+                reply(200, ok())
             }
-            else -> respond(sock, 404, err("no such route"))
+            else -> reply(404, err("no such route"))
         }
     }
 
-    private fun readHead(input: BufferedInputStream): String? {
-        val out = ByteArrayOutputStream()
-        var matched = 0
-        val end = byteArrayOf('\r'.code.toByte(), '\n'.code.toByte(), '\r'.code.toByte(), '\n'.code.toByte())
-        while (out.size() < MAX_HEAD) {
-            val b = input.read()
-            if (b < 0) return null
-            out.write(b)
-            matched = if (b.toByte() == end[matched]) matched + 1 else if (b.toByte() == end[0]) 1 else 0
-            if (matched == 4) return out.toString(Charsets.ISO_8859_1.name()).dropLast(4)
-        }
-        return null
-    }
-
-    private fun respond(sock: Socket, code: Int, json: JSONObject) {
-        val bytes = json.toString().toByteArray(Charsets.UTF_8)
-        val status = when (code) { 200 -> "OK"; 401 -> "Unauthorized"; 404 -> "Not Found"; else -> "Error" }
-        val out = sock.getOutputStream()
-        out.write(("HTTP/1.1 $code $status\r\nContent-Type: application/json\r\nContent-Length: ${bytes.size}\r\n" +
-            "Connection: close\r\n\r\n").toByteArray(Charsets.ISO_8859_1))
-        out.write(bytes)
-        out.flush()
-    }
+    private fun reply(code: Int, json: JSONObject) = BridgeServer.Reply(code, json.toString())
 
     private fun ok() = JSONObject().put("ok", true)
     private fun err(message: String) = JSONObject().put("ok", false).put("error", message)
 
+    /** Runs [block] on the main thread; if the main thread is too busy, it is called off (no orphan view). */
     private fun <T> onMain(block: () -> T): T? {
         if (Looper.myLooper() == Looper.getMainLooper()) return runCatching(block).getOrNull()
-        var result: T? = null
-        val latch = CountDownLatch(1)
-        main.post {
-            try {
-                if (!activity.isDestroyed) result = block()
-            } catch (e: Exception) {
-                Log.w(TAG, "CL browser bridge action failed", e)
-            } finally {
-                latch.countDown()
-            }
+        return MainCall.run({ main.post(it) }, MAIN_TIMEOUT_MS, { Log.w(TAG, "CL browser bridge action failed", it) }) {
+            if (activity.isDestroyed || stopped) null else block()
         }
-        latch.await(10, TimeUnit.SECONDS)
-        return result
     }
 
     // ------------------------------------------------------------------ views
 
-    private fun marker(id: String) = "jiuguan-$id"
+    private fun updateLayer() {
+        layer.visibility = if (HiddenViewPolicy.layerVisible(pageOnScreen, layer.childCount)) View.VISIBLE else View.INVISIBLE
+    }
 
+    private fun addToLayer(view: WebView) {
+        layer.addView(view, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        updateLayer()
+    }
+
+    /** Makes a view; returns its id and the marker cl-helper finds it by. */
     @SuppressLint("SetJavaScriptEnabled")
-    private fun createView(): String {
+    private fun createView(): Pair<String, String> {
         // cl-helper keeps at most a warm page and one working page; anything past that leaked.
         while (views.size >= MAX_VIEWS) closeView(views.keys.first())
         val id = (++nextId).toString()
@@ -252,24 +282,28 @@ class HiddenBrowsers(
                 watchTitle(id, title.orEmpty())
             }
         }
-        root.addView(view, 0, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         views[id] = view
+        addToLayer(view)
         // cl-helper finds the new view in the DevTools list by this marker, in its address and its title.
-        val m = marker(id)
+        val m = BrowserMarker.of(id)
         view.loadDataWithBaseURL("about:blank#$m", "<!doctype html><title>$m</title>", "text/html", "utf-8", "about:blank#$m")
-        return id
+        return id to m
     }
 
     private fun closeView(id: String) {
         if (shownId == id) hide(id)
         val view = views.remove(id) ?: return
         titles.remove(id)
+        if (deferredCheck == id) deferredCheck = null
         (view.parent as? ViewGroup)?.removeView(view)
+        updateLayer()
         view.stopLoading()
         view.destroy()
+        if (views.isEmpty()) devToolsChanged()
     }
 
-    private fun closeAll() {
+    /** Closes every hidden view (and a check on screen). Safe from any thread. */
+    fun closeAll() {
         if (Looper.myLooper() != Looper.getMainLooper()) {
             main.post { closeAll() }
             return
@@ -285,16 +319,21 @@ class HiddenBrowsers(
         if (CHALLENGE.containsMatchIn(title)) {
             // The usual check clears by itself in a few seconds; only ask for help if it does not.
             main.postDelayed({
-                if (views.containsKey(id) && CHALLENGE.containsMatchIn(titles[id].orEmpty()) && shownId == null) show(id)
+                if (!stillAChallenge(id)) return@postDelayed
+                if (HiddenViewPolicy.mayShowCheck(pageOnScreen, shownId != null)) show(id)
+                else if (!pageOnScreen) deferredCheck = id
             }, CHALLENGE_GRACE_MS)
         } else if (shownId == id) {
             hide(id)
         }
     }
 
+    private fun stillAChallenge(id: String) = views.containsKey(id) && CHALLENGE.containsMatchIn(titles[id].orEmpty())
+
     private fun show(id: String) {
         val view = views[id] ?: return
-        root.removeView(view)
+        layer.removeView(view)
+        updateLayer()
         val bar = LinearLayout(activity).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -329,18 +368,16 @@ class HiddenBrowsers(
             if (view != null) p.removeView(view)
             root.removeView(p)
         }
-        if (view != null) {
-            root.addView(view, 0, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
-        }
         panel = null
         shownId = null
+        if (view != null) addToLayer(view)
     }
 
     companion object {
         private const val TAG = "HiddenBrowsers"
         private const val MAX_VIEWS = 4
-        private const val MAX_HEAD = 8 * 1024
-        private const val MAX_BODY = 4 * 1024
+        private const val MAIN_TIMEOUT_MS = 10_000L
+        private const val DEVTOOLS_WAIT_MS = 3_000L
         private const val CHALLENGE_GRACE_MS = 8_000L
         private val CHALLENGE = Regex("just a moment|checking your browser|attention required|verifying you are human|请稍候", RegexOption.IGNORE_CASE)
 

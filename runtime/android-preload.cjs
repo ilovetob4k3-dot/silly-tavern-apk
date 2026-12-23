@@ -87,3 +87,65 @@ function patchOptionsArg(fnName) {
 ['execFile', 'execFileSync', 'spawn', 'spawnSync'].forEach(patchOptionsArg);
 
 syncBuiltinESMExports();
+
+// ------------------------------------------------------------------ local login
+// SillyTavern listens on 127.0.0.1, which every app on the phone can reach, and its own basic auth
+// only works when it listens on the network (listen: true), which also changes its request filter.
+// So in local mode the app passes its login here, and every request and upgrade to SillyTavern's
+// port must carry it. The app's WebViews answer the challenge themselves; Chrome on the phone asks
+// the person (App settings shows the user name and password). Other ports are left alone.
+const LOGIN = process.env.JIUGUAN_BASIC_AUTH;
+const LOGIN_PORT = Number(process.env.JIUGUAN_AUTH_PORT);
+delete process.env.JIUGUAN_BASIC_AUTH; // not for SillyTavern, its plugins or anything they start
+delete process.env.JIUGUAN_AUTH_PORT;
+
+if (LOGIN && LOGIN_PORT > 0) {
+    const crypto = require('node:crypto');
+    const digest = (value) => crypto.createHash('sha256').update(value).digest();
+    const expected = digest(LOGIN);
+
+    const hasLogin = (req) => {
+        const header = req && req.headers && req.headers.authorization;
+        const match = typeof header === 'string' && /^Basic\s+([A-Za-z0-9+/=]+)\s*$/i.exec(header);
+        if (!match) return false;
+        return crypto.timingSafeEqual(digest(Buffer.from(match[1], 'base64').toString('utf8')), expected);
+    };
+    const guarded = (server) => {
+        const address = typeof server.address === 'function' ? server.address() : null;
+        return !!address && typeof address === 'object' && address.port === LOGIN_PORT;
+    };
+    const CHALLENGE = 'Basic realm="SillyTavern (Jiuguan)", charset="UTF-8"';
+    const refuse = (res) => {
+        res.statusCode = 401;
+        res.setHeader('WWW-Authenticate', CHALLENGE);
+        res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+        res.setHeader('Connection', 'close');
+        res.end('Log in with the user name and password shown in the Jiuguan app: App settings (酒馆 App 设置) → 高级.\n');
+    };
+    const refuseSocket = (socket) => {
+        try {
+            socket.end(`HTTP/1.1 401 Unauthorized\r\nWWW-Authenticate: ${CHALLENGE}\r\nConnection: close\r\nContent-Length: 0\r\n\r\n`);
+        } catch {
+            socket.destroy();
+        }
+    };
+
+    // On the prototype, so it covers every way a server is made (createServer, app.listen, new
+    // Server) and every listener, however it was added.
+    const REQUESTS = new Set(['request', 'checkContinue', 'checkExpectation']);
+    const SOCKETS = new Set(['upgrade', 'connect']);
+    for (const mod of [require('node:http'), require('node:https')]) {
+        const emit = mod.Server.prototype.emit;
+        mod.Server.prototype.emit = function (event, ...args) {
+            if (REQUESTS.has(event) && guarded(this) && !hasLogin(args[0])) {
+                refuse(args[1]);
+                return true;
+            }
+            if (SOCKETS.has(event) && guarded(this) && !hasLogin(args[0])) {
+                refuseSocket(args[1]);
+                return true;
+            }
+            return emit.call(this, event, ...args);
+        };
+    }
+}

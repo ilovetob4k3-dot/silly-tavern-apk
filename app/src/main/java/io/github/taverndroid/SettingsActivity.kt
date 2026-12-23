@@ -216,19 +216,22 @@ class SettingsActivity : ComponentActivity() {
                 else { prefs.port = value; ServerService.restart(this); true }
             })
         switch("允许局域网里的其他设备访问",
-            "默认关闭，只在本机 127.0.0.1 监听。打开后同一 Wi-Fi 下的电脑可以用下面的账号密码登录。",
+            "默认关闭，只在本机 127.0.0.1 监听。打开后同一 Wi-Fi 下的电脑也能用下面的账号密码登录。",
             { prefs.lanAccess }) { prefs.lanAccess = it; ServerService.restart(this) }
+        hint("酒馆的登录账号：手机上的其他 app 也能连到 127.0.0.1，所以酒馆总要登录（这个 app 自己会自动登录）。" +
+            "在手机的 Chrome 里打开 http://127.0.0.1:${prefs.port} 时，Chrome 会要你输入下面的用户名和密码。")
         val creds = text("", 13f, MUTED_TEXT).apply { setTextIsSelectable(true) }
         fun showCreds() {
             creds.text = "用户名：${prefs.lanUser}\n密码：${prefs.lanPassword}"
         }
         showCreds()
         row(
+            button("复制用户名") { copy(prefs.lanUser) },
             button("复制密码") { copy(prefs.lanPassword) },
             button("换个密码") {
                 prefs.lanPassword = Prefs.randomPassword()
                 showCreds()
-                if (prefs.lanAccess) ServerService.restart(this)
+                ServerService.restart(this)
             },
         )
         switch("启用服务端插件", "不管 config.yaml 里怎么写，都打开 server plugins。", { prefs.serverPlugins }) {
@@ -240,12 +243,15 @@ class SettingsActivity : ComponentActivity() {
                 if (value != 0 && value !in 256..16384) { toast("请填 0 或 256～16384"); false }
                 else { prefs.nodeHeapMb = value; ServerService.restart(this); true }
             })
-        switch("网页调试", "电脑 Chrome 打开 chrome://inspect 可以调试酒馆页面（排查问题时用）。",
+        switch("网页调试", "电脑 Chrome 打开 chrome://inspect 可以调试酒馆页面（排查问题时用）。" +
+            "下面的 CL browser 在用的时候也会临时打开网页调试，用完自动关掉。",
             { prefs.webDebugging }) { prefs.webDebugging = it }
         switch("CL browser (JanitorAI)",
             "Lets Character Library's cl-helper browse JanitorAI and recover hidden definitions with this app's " +
-                "built-in browser. Keeps web debugging on for this app (only the app itself and adb can connect). " +
-                "Takes effect after the app restarts.",
+                "built-in browser. While it does (from its first request until its hidden pages are closed, plus " +
+                "30 seconds), web debugging is on for this app: only the app itself and a computer you authorised " +
+                "for USB debugging (adb) can connect. The rest of the time it is off, unless you turn on 网页调试 above. " +
+                "SillyTavern restarts when you change this; it applies when you go back to the SillyTavern screen.",
             { prefs.clBrowser }) {
             prefs.clBrowser = it
             ServerService.restart(this)

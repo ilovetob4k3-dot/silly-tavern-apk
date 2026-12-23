@@ -62,13 +62,15 @@ class Installer(private val context: Context, private val paths: StPaths) {
     }
 
     private fun needsBundle(bundled: String): Boolean {
-        if (!File(paths.app, "server.js").exists()) return true
-        val (kind, version) = marker() ?: return true
-        return when (kind) {
-            "bundle" -> version != bundled
-            // 在 app 里升级过：只有新装的 APK 自带更高版本时才换回 APK 自带的
-            else -> Fs.compareVersions(bundled, version) > 0
+        val hasServer = File(paths.app, "server.js").exists()
+        val marker = marker()
+        if (keepsNewerInstalled(hasServer, marker, bundled)) {
+            ServerController.log.add(
+                "[酒馆] 保留已安装的 SillyTavern ${marker?.second}：这个 APK 自带的 $bundled 更旧，不覆盖（SillyTavern 不支持降级）。" +
+                    "要换回 APK 自带的版本，用 App 设置里的「恢复到安装包自带版本」。"
+            )
         }
+        return needsBundle(hasServer, marker, bundled)
     }
 
     /** 下次启动时重新解压 APK 自带的 SillyTavern（「修复程序文件」和「回到内置版本」用）。 */
@@ -78,6 +80,25 @@ class Installer(private val context: Context, private val paths: StPaths) {
 
     fun writeUpgradeMarker(version: String) {
         paths.appVersion.writeText("upgrade:$version")
+    }
+
+    companion object {
+        /** Whether to unpack the APK's SillyTavern ([bundled]) over st/app, given what st/app.version says. */
+        fun needsBundle(hasServer: Boolean, marker: Pair<String, String>?, bundled: String): Boolean {
+            if (!hasServer) return true
+            val (kind, version) = marker ?: return true
+            return when (kind) {
+                // A different build of the same or a newer SillyTavern replaces it; an older one never
+                // does (ST has no supported downgrade). "恢复到安装包自带版本" removes the marker to force it.
+                "bundle" -> version != bundled && Fs.compareVersions(bundled, version) >= 0
+                // 在 app 里升级过：只有新装的 APK 自带更高版本时才换回 APK 自带的
+                else -> Fs.compareVersions(bundled, version) > 0
+            }
+        }
+
+        /** The installed SillyTavern is newer than the one in the APK and is kept. */
+        fun keepsNewerInstalled(hasServer: Boolean, marker: Pair<String, String>?, bundled: String): Boolean =
+            hasServer && marker != null && marker.first == "bundle" && Fs.compareVersions(bundled, marker.second) < 0
     }
 
     private fun extractBundle(version: String, progress: Progress) {

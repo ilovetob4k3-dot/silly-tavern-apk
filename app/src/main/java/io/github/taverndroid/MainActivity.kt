@@ -109,6 +109,7 @@ class MainActivity : ComponentActivity() {
     private var customViewCallback: WebChromeClient.CustomViewCallback? = null
     private var nativeTts: NativeTts? = null
     private var hiddenBrowsers: HiddenBrowsers? = null
+    private var webDebuggingOn: Boolean? = null
     private var cameraFile: File? = null
     private var perfTweakRunning = false
     private val bridgeScript by lazy { assets.open("taverndroid.js").use { it.readBytes().decodeToString() } }
@@ -182,7 +183,6 @@ class MainActivity : ComponentActivity() {
         fileSaver = FileSaver(this)
         buildViews()
         configureWebView()
-        if (prefs.clBrowser) hiddenBrowsers = HiddenBrowsers(this, root, StPaths(this)).also { it.start() }
         applySystemBars()
         onBackPressedDispatcher.addCallback(this, backCallback)
 
@@ -200,6 +200,9 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+        // Hidden CL browser views belong to one server run: close them when it ends, even while this
+        // screen is in the background (Settings restarts the server), so not tied to the lifecycle.
+        lifecycleScope.launch { ServerController.state.collect { hiddenBrowsers?.onServerState(it) } }
         // 导入数据前，设置页会让这里先离开聊天页面（Activity 在后台时也要执行，所以不跟生命周期走）
         lifecycleScope.launch {
             var seen = PageControl.unloads.value
@@ -268,9 +271,44 @@ class MainActivity : ComponentActivity() {
         webView.onResume()
         webView.evaluateJavascript("void 0", null)
         webView.postDelayed({ if (!isDestroyed) webView.evaluateJavascript("void 0", null) }, 500)
-        WebView.setWebContentsDebuggingEnabled(prefs.webDebugging || prefs.clBrowser || BuildConfig.DEBUG)
+        syncHiddenBrowsers()
+        applyWebDebugging()
         NotificationManagerCompat.from(this).cancel(REPLY_NOTIFICATION_ID)
         maybeAskNotificationPermission()
+    }
+
+    /**
+     * Starts or stops the CL browser bridge to match the Settings switch. Settings restarts the server
+     * when the switch changes; this side follows when the person comes back, without a cold start.
+     */
+    private fun syncHiddenBrowsers() {
+        val running = hiddenBrowsers
+        if (prefs.clBrowser && running == null) {
+            hiddenBrowsers = HiddenBrowsers(this, root, StPaths(this)) { applyWebDebugging() }.also {
+                it.setPageOnScreen(pageShown && webView.visibility == View.VISIBLE)
+                it.start()
+            }
+        } else if (!prefs.clBrowser && running != null) {
+            running.stop()
+            hiddenBrowsers = null
+        }
+    }
+
+    /**
+     * WebView debugging is process-wide (any computer authorised for adb can then read every page in
+     * the app), so it is on only when the person turned 网页调试 on, in debug builds, or while
+     * cl-helper is using the CL browser bridge. See [WebDebugging].
+     */
+    private fun applyWebDebugging() {
+        val on = WebDebugging.enabled(
+            userSwitch = prefs.webDebugging,
+            debugBuild = BuildConfig.DEBUG,
+            clBrowser = prefs.clBrowser,
+            bridgeInUse = hiddenBrowsers?.devToolsInUse == true,
+        )
+        if (on == webDebuggingOn) return
+        webDebuggingOn = on
+        WebView.setWebContentsDebuggingEnabled(on)
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
@@ -520,6 +558,7 @@ class MainActivity : ComponentActivity() {
         splashBackdrop.visibility = if (customSplash) View.VISIBLE else View.GONE
         overlay.visibility = View.VISIBLE
         webView.visibility = View.INVISIBLE
+        hiddenBrowsers?.setPageOnScreen(false) // nothing covers them now: they must not show through or take taps
         overlayStatus.text = status
         overlayProgress.progress = progress
         if (overlayDone != done) {
@@ -628,6 +667,7 @@ class MainActivity : ComponentActivity() {
         pageShown = true
         webView.visibility = View.VISIBLE
         overlay.visibility = View.GONE
+        hiddenBrowsers?.setPageOnScreen(true)
         // 页面出来以后开屏图就用不着了，放掉省内存；下次显示开屏时会重新读
         splashBackdrop.visibility = View.GONE
         splashBackdrop.setImageDrawable(null)
@@ -645,7 +685,7 @@ class MainActivity : ComponentActivity() {
 
     @SuppressLint("SetJavaScriptEnabled")
     private fun configureWebView() {
-        WebView.setWebContentsDebuggingEnabled(prefs.webDebugging || prefs.clBrowser || BuildConfig.DEBUG)
+        applyWebDebugging()
         CookieManager.getInstance().setAcceptCookie(true)
         with(webView.settings) {
             javaScriptEnabled = true
@@ -719,7 +759,8 @@ class MainActivity : ComponentActivity() {
         }
 
         override fun onReceivedHttpAuthRequest(view: WebView, handler: HttpAuthHandler, host: String, realm: String) {
-            if (prefs.lanAccess) handler.proceed(prefs.lanUser, prefs.lanPassword) else handler.cancel()
+            // SillyTavern asks for the app's login (LocalLogin); never hand it to any other site.
+            if (LocalLogin.answersChallenge(host)) handler.proceed(prefs.lanUser, prefs.lanPassword) else handler.cancel()
         }
 
         override fun onRenderProcessGone(view: WebView, detail: android.webkit.RenderProcessGoneDetail): Boolean {
@@ -843,7 +884,9 @@ class MainActivity : ComponentActivity() {
                         webView.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_ESCAPE))
                         webView.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_ESCAPE))
                     }
-                    // Character Library: one history step closes its top layer.
+                    // Character Library closed its top layer itself.
+                    "\"handled\"" -> Unit
+                    // Older Character Library: one history step closes its top layer.
                     "\"history\"" -> if (webView.canGoBack()) webView.goBack() else moveTaskToBack(true)
                     // Character Library with nothing open: back to SillyTavern, past leftover #g entries.
                     "\"leave\"" -> leavePage()
@@ -869,9 +912,8 @@ class MainActivity : ComponentActivity() {
                 val connection = URL(url).openConnection() as HttpURLConnection
                 connection.setRequestProperty("User-Agent", userAgent)
                 CookieManager.getInstance().getCookie(url)?.let { connection.setRequestProperty("Cookie", it) }
-                if (prefs.lanAccess && isLocal(Uri.parse(url))) {
-                    val token = Base64.encodeToString("${prefs.lanUser}:${prefs.lanPassword}".toByteArray(), Base64.NO_WRAP)
-                    connection.setRequestProperty("Authorization", "Basic $token")
+                if (isLocal(Uri.parse(url))) {
+                    connection.setRequestProperty("Authorization", LocalLogin.header(prefs.lanUser, prefs.lanPassword))
                 }
                 val dir = StPaths(this@MainActivity).downloads.apply { mkdirs() }
                 val temp = File.createTempFile("dl", null, dir)

@@ -149,8 +149,9 @@ object ServerController {
                 val pumping = scope.launch { pumpOutput(p, paths.serverLog) }
 
                 val url = "http://127.0.0.1:$port/"
+                val login = LocalLogin.header(prefs.lanUser, prefs.lanPassword)
                 while (p.isRunning()) {
-                    if (probe(url)) {
+                    if (probe(url, login)) {
                         _state.value = State.Running(url, ++runCounter)
                         break
                     }
@@ -221,6 +222,8 @@ object ServerController {
         } else {
             // 只在本机 127.0.0.1 监听。从 Termux 导入的 config.yaml 里如果开了 SSL、
             // 基础认证或白名单，在 app 里会导致页面打不开，所以本机模式下统一关掉。
+            // SillyTavern's basic auth only works with listen on, so the app's login is checked by
+            // the preload instead (LocalLogin / android-preload.cjs).
             command += listOf("--whitelist", "false", "--basicAuthMode", "false")
         }
         command += listOf("--ssl", "false")
@@ -244,10 +247,8 @@ object ServerController {
         env["JIUGUAN_PID_FILE"] = paths.pidFile.absolutePath
         if (prefs.serverPlugins) env["SILLYTAVERN_ENABLESERVERPLUGINS"] = "true"
         if (prefs.clBrowser) env["JIUGUAN_WEBVIEW_CONTROL"] = paths.browserBridge.absolutePath
-        if (lan) {
-            env["SILLYTAVERN_BASICAUTHUSER_USERNAME"] = prefs.lanUser
-            env["SILLYTAVERN_BASICAUTHUSER_PASSWORD"] = prefs.lanPassword
-        }
+        // SillyTavern's port asks for the app's login in both modes (other apps can reach 127.0.0.1).
+        env.putAll(LocalLogin.serverEnv(lan, port, prefs.lanUser, prefs.lanPassword))
         return pb
     }
 
@@ -302,8 +303,8 @@ object ServerController {
         false
     }
 
-    /** Any HTTP response (including 401 in LAN mode) means the server is up. */
-    private fun probe(url: String): Boolean = try {
+    /** Any HTTP response (even a 401) means the server is up. Sends the app's login like every app request. */
+    private fun probe(url: String, login: String): Boolean = try {
         val connection = URL(url).openConnection() as HttpURLConnection
         connection.connectTimeout = 1000
         connection.readTimeout = 2000
@@ -314,6 +315,7 @@ object ServerController {
         // HttpURLConnection gives up and the app waits forever. A redirect already proves the server is up.
         connection.instanceFollowRedirects = false
         connection.setRequestProperty("Connection", "close")
+        connection.setRequestProperty("Authorization", login)
         val code = connection.responseCode
         connection.disconnect()
         code > 0

@@ -91,3 +91,15 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2")
     testImplementation("junit:junit:4.13.2")
 }
+
+// The Node preload is staged into assets/runtime with the rest of the runtime (tools/stage_*.sh,
+// tools/prepare.sh). Keep that copy in step with runtime/android-preload.cjs on every build, so an
+// APK never ships an older preload (it carries the local login check) because the runtime was
+// staged before the preload changed.
+val syncPreload by tasks.registering(Copy::class) {
+    val staged = file("src/main/assets/runtime")
+    from(rootProject.file("runtime/android-preload.cjs"))
+    into(staged)
+    onlyIf { staged.isDirectory }
+}
+tasks.named("preBuild") { dependsOn(syncPreload) }

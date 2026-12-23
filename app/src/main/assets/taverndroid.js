@@ -292,15 +292,28 @@
     // then sends a real Escape key, which SillyTavern already handles layer by layer.
     const visible = (el) => !!el && el.offsetParent !== null && getComputedStyle(el).visibility !== 'hidden';
     window.__taverndroidBack = () => {
-        // Other pages in this WebView (Character Library's library.html) keep their own back stack
-        // in history: each layer they open adds a #g1, #g2... entry. 'history' asks the app for one
-        // history step, which closes the top layer; 'leave' (nothing open) goes back to SillyTavern.
+        // Character Library's own page (library.html, no #sheld):
+        //  - CL 7.4+ has clCloseTopLayer(): it closes its top layer right away and says whether it
+        //    closed one. 'handled' = done; nothing closed = 'leave' (the app goes back to SillyTavern).
+        //    If it throws, stay on the page: leaving would throw away CL's results and scroll.
+        //  - older CL (or CL without the hook) has only clHasOpenLayer() and keeps its back stack in
+        //    history (#g1, #g2...): 'history' asks the app for one step, which closes the top layer.
+        // A page with neither (ST's /login, say) falls through to the old answer below.
         if (!document.getElementById('sheld')) {
-            if (typeof window.clHasOpenLayer !== 'function') return 'history';
-            try {
-                return window.clHasOpenLayer() ? 'history' : 'leave';
-            } catch {
-                return 'history';
+            if (typeof window.clCloseTopLayer === 'function') {
+                try {
+                    return window.clCloseTopLayer() ? 'handled' : 'leave';
+                } catch (error) {
+                    console.warn('[酒馆] clCloseTopLayer failed', error);
+                    return 'handled';
+                }
+            }
+            if (typeof window.clHasOpenLayer === 'function') {
+                try {
+                    return window.clHasOpenLayer() ? 'history' : 'leave';
+                } catch {
+                    return 'history';
+                }
             }
         }
         if (document.querySelector('dialog[open]')) return true;
