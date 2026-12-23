@@ -12,6 +12,7 @@ import java.net.Socket
 import java.net.SocketException
 import java.net.SocketTimeoutException
 import java.util.Collections
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.concurrent.thread
 
 /**
@@ -60,14 +61,15 @@ class BridgeServerTest {
     }
 
     @Test
-    fun aSilentClientIsDroppedWithinAboutThreeSeconds() {
+    fun aSilentClientIsDroppedWithinHalfASecond() {
         Socket("127.0.0.1", port).use { silent ->
             silent.soTimeout = 10_000
             val started = System.nanoTime()
             val closed = waitForClose(silent.getInputStream())
             val seconds = (System.nanoTime() - started) / 1e9
             assertTrue("the server never closed a silent connection", closed)
-            assertTrue("a silent connection was held for $seconds s", seconds < 4.0)
+            // cl-helper writes its request in one go; anything slower is not cl-helper.
+            assertTrue("a silent connection was held for $seconds s", seconds < 1.0)
         }
         Thread.sleep(300)
         assertEquals(emptyList<String>(), uncaught.toList())
@@ -89,37 +91,75 @@ class BridgeServerTest {
                     break
                 }
                 if ((System.nanoTime() - started) / 1e9 > 6) break
-                Thread.sleep(250)
+                Thread.sleep(100)
             }
             if (!cut) {
                 slow.soTimeout = 2_000
                 cut = waitForClose(slow.getInputStream())
             }
             val seconds = (System.nanoTime() - started) / 1e9
-            assertTrue("a trickling client was still connected after $seconds s", cut && seconds < 5.0)
+            assertTrue("a trickling client was still connected after $seconds s", cut && seconds < 1.5)
         }
         assertRealRequestAnswered()
     }
 
     @Test
-    fun connectionsBeyondTheFewSlotsAreDroppedAndTheServerStillAnswers() {
+    fun connectionsBeyondTheSlotsAreDroppedAndTheServerStillAnswers() {
         val silent = (1..20).map { Socket("127.0.0.1", port) }
         try {
-            Thread.sleep(800)
+            Thread.sleep(150)
             val busy = Thread.getAllStackTraces().keys.count { it.isAlive && it.name.startsWith("cl-browser-req") }
-            assertTrue("$busy request threads for 20 idle connections", busy <= 4)
+            assertTrue("$busy request threads for 20 idle connections", busy <= 8)
             // The excess connections are closed straight away rather than queued or given a thread each.
             val dropped = silent.count { s ->
-                s.soTimeout = 300
+                s.soTimeout = 20
                 waitForClose(s.getInputStream())
             }
-            assertTrue("only $dropped of 20 idle connections were dropped", dropped >= 16)
+            assertTrue("only $dropped of 20 idle connections were dropped", dropped >= 12)
         } finally {
             silent.forEach { runCatching { it.close() } }
         }
         Thread.sleep(300)
         assertEquals(emptyList<String>(), uncaught.toList())
         assertRealRequestAnswered()
+    }
+
+    @Test
+    fun aLocalAppTricklingBytesCannotKeepClHelperOut() {
+        // Twelve connections that never finish a request, reconnecting the moment they are dropped.
+        val stop = AtomicBoolean(false)
+        val squatters = (1..12).map {
+            thread(isDaemon = true) {
+                while (!stop.get()) {
+                    runCatching {
+                        Socket("127.0.0.1", port).use { s ->
+                            val out = s.getOutputStream()
+                            while (!stop.get()) {
+                                out.write('P'.code)
+                                out.flush()
+                                Thread.sleep(50)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        try {
+            Thread.sleep(400) // every slot is taken by now
+            repeat(5) { n ->
+                // One attempt each, the way cl-helper sends it: no retries.
+                val started = System.nanoTime()
+                val reply = runCatching { request("POST", "/ping", "Bearer $token", "{\"n\":1}") }.getOrDefault("")
+                val seconds = (System.nanoTime() - started) / 1e9
+                assertTrue("request $n kept out (${"%.2f".format(seconds)} s): '$reply'", reply.startsWith("HTTP/1.1 200 "))
+                assertTrue("request $n took $seconds s", seconds < 1.5)
+            }
+        } finally {
+            stop.set(true)
+            squatters.forEach { it.join(2_000) }
+        }
+        Thread.sleep(300)
+        assertEquals(emptyList<String>(), uncaught.toList())
     }
 
     @Test

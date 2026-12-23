@@ -5,6 +5,7 @@ import java.net.ServerSocket
 import java.net.Socket
 import java.net.SocketTimeoutException
 import java.security.MessageDigest
+import java.util.concurrent.ConcurrentLinkedDeque
 import java.util.concurrent.RejectedExecutionException
 import java.util.concurrent.SynchronousQueue
 import java.util.concurrent.ThreadPoolExecutor
@@ -17,7 +18,10 @@ import java.util.concurrent.atomic.AtomicInteger
  * It listens on 127.0.0.1, where any app on the phone can connect, so no client may hurt the app:
  *  - nothing a connection does can throw out of its thread (on Android that kills the whole app,
  *    and SillyTavern's Node with it);
- *  - connections are served by a few threads, and any beyond those are closed straight away;
+ *  - connections are served by a few threads; when all are busy, the connection that has waited
+ *    longest for its request (at least [EVICT_AFTER_MS]) is dropped to make room, so connections
+ *    that never finish a request cannot keep cl-helper out, whose request arrives at once (a
+ *    connection that still finds no thread within a moment is closed);
  *  - a request must arrive whole within [requestTimeoutMs], however slowly its bytes trickle in.
  */
 class BridgeServer(
@@ -30,10 +34,13 @@ class BridgeServer(
     class Reply(val code: Int, val json: String)
 
     private val threadCount = AtomicInteger()
+    /** Connections whose request has not arrived yet, oldest first. */
+    private val waiting = ConcurrentLinkedDeque<Connection>()
     private val pool = ThreadPoolExecutor(
         slots, slots, 10, TimeUnit.SECONDS, SynchronousQueue(),
         { r -> Thread(r, "cl-browser-req-${threadCount.incrementAndGet()}").apply { isDaemon = true } },
-        { r, _ -> (r as? Connection)?.drop() },
+        // Default policy: a full pool throws RejectedExecutionException, and serve() decides what to drop.
+        ThreadPoolExecutor.AbortPolicy(),
     ).apply { allowCoreThreadTimeOut(true) }
 
     /** Serves [s] until it is closed. Never throws. */
@@ -43,9 +50,7 @@ class BridgeServer(
                 val client = try { s.accept() } catch (_: IOException) { break }
                 val connection = Connection(client)
                 try {
-                    pool.execute(connection)
-                } catch (e: RejectedExecutionException) {
-                    connection.drop()
+                    if (!offer(connection) && !offerByEvicting(connection)) connection.drop()
                 } catch (t: Throwable) {
                     // Out of threads or memory: drop this one, keep serving.
                     connection.drop()
@@ -59,26 +64,64 @@ class BridgeServer(
         }
     }
 
+    /** Hands [connection] to a free thread; false if none is free. */
+    private fun offer(connection: Connection): Boolean {
+        waiting.addLast(connection)
+        return try {
+            pool.execute(connection)
+            true
+        } catch (_: RejectedExecutionException) {
+            waiting.remove(connection)
+            false
+        }
+    }
+
+    /**
+     * Every slot is busy: drop the connection that has waited longest for its request, once it has
+     * waited [EVICT_AFTER_MS] (cl-helper's request arrives within milliseconds, so it is never that
+     * one), and take its slot. Gives up after [ADMIT_WAIT_MS].
+     */
+    private fun offerByEvicting(connection: Connection): Boolean {
+        val deadline = System.nanoTime() + ADMIT_WAIT_MS * 1_000_000
+        while (true) {
+            val oldest = waiting.peekFirst()
+            if (oldest != null && oldest.waitedMs() >= EVICT_AFTER_MS && waiting.remove(oldest)) oldest.drop()
+            if (offer(connection)) return true
+            if (System.nanoTime() >= deadline) return false
+            Thread.sleep(2)
+        }
+    }
+
     private inner class Connection(private val sock: Socket) : Runnable {
+        private val accepted = System.nanoTime()
+
+        fun waitedMs() = (System.nanoTime() - accepted) / 1_000_000
+
         fun drop() {
             runCatching { sock.close() }
         }
 
+        /** Its request has arrived: no longer the one to drop for room. */
+        fun received() {
+            waiting.remove(this)
+        }
+
         override fun run() {
             try {
-                handle(sock)
+                handle(sock, this)
             } catch (e: IOException) {
                 // The client went away, reset, or was too slow: nothing to answer.
                 log("CL browser bridge connection ended: $e", null)
             } catch (t: Throwable) {
                 log("CL browser bridge request failed", t)
             } finally {
+                waiting.remove(this)
                 drop()
             }
         }
     }
 
-    private fun handle(sock: Socket) {
+    private fun handle(sock: Socket, connection: Connection) {
         val input = DeadlineInput(sock, System.nanoTime() + requestTimeoutMs * 1_000_000)
         val head = input.readHead() ?: return respond(sock, 400, err("bad request"))
         val lines = head.split("\r\n")
@@ -101,6 +144,7 @@ class BridgeServer(
         val length = headers["content-length"]?.toIntOrNull() ?: 0
         if (length !in 0..MAX_BODY) return respond(sock, 413, err("body too large"))
         val body = input.readBody(length)
+        connection.received()
         val reply = route(path, String(body, Charsets.UTF_8))
         respond(sock, reply.code, reply.json)
     }
@@ -160,10 +204,14 @@ class BridgeServer(
     companion object {
         const val MAX_HEAD = 8 * 1024
         const val MAX_BODY = 4 * 1024
-        /** cl-helper sends a request or two at a time; a few spare slots are plenty. */
-        const val SLOTS = 4
-        /** cl-helper's requests arrive in one go; anything slower is not cl-helper. */
-        const val REQUEST_TIMEOUT_MS = 3_000L
+        /** cl-helper sends a request or two at a time; the rest are spare. */
+        const val SLOTS = 8
+        /** cl-helper writes each request in one go; anything slower is not cl-helper. */
+        const val REQUEST_TIMEOUT_MS = 500L
+        /** When all slots are busy, a connection still without its request after this may be dropped for room. */
+        const val EVICT_AFTER_MS = 100L
+        /** How long a new connection may wait for room before it is closed. */
+        const val ADMIT_WAIT_MS = 300L
         private const val CR = '\r'.code.toByte()
         private const val LF = '\n'.code.toByte()
 
