@@ -109,13 +109,15 @@ class BridgeServerTest {
         try {
             Thread.sleep(150)
             val busy = Thread.getAllStackTraces().keys.count { it.isAlive && it.name.startsWith("cl-browser-req") }
-            assertTrue("$busy request threads for 20 idle connections", busy <= 8)
-            // The excess connections are closed straight away rather than queued or given a thread each.
+            assertTrue("$busy request threads for 20 idle connections", busy <= BridgeServer.SLOTS)
+            // The excess connections are closed (making room for new ones) rather than queued or given
+            // a thread each. Checked after the eviction age, before the held ones' own deadline.
+            Thread.sleep(BridgeServer.EVICT_AFTER_MS + 150)
             val dropped = silent.count { s ->
-                s.soTimeout = 20
+                s.soTimeout = 1
                 waitForClose(s.getInputStream())
             }
-            assertTrue("only $dropped of 20 idle connections were dropped", dropped >= 12)
+            assertTrue("only $dropped of 20 idle connections were dropped", dropped >= 20 - BridgeServer.SLOTS)
         } finally {
             silent.forEach { runCatching { it.close() } }
         }

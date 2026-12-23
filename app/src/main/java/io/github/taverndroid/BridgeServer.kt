@@ -83,9 +83,16 @@ class BridgeServer(
      */
     private fun offerByEvicting(connection: Connection): Boolean {
         val deadline = System.nanoTime() + ADMIT_WAIT_MS * 1_000_000
+        var evicted = false
         while (true) {
-            val oldest = waiting.peekFirst()
-            if (oldest != null && oldest.waitedMs() >= EVICT_AFTER_MS && waiting.remove(oldest)) oldest.drop()
+            // One eviction per new connection: its thread comes free a moment later, and is ours.
+            if (!evicted) {
+                val oldest = waiting.peekFirst()
+                if (oldest != null && oldest.waitedMs() >= EVICT_AFTER_MS && waiting.remove(oldest)) {
+                    oldest.drop()
+                    evicted = true
+                }
+            }
             if (offer(connection)) return true
             if (System.nanoTime() >= deadline) return false
             Thread.sleep(2)
