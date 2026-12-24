@@ -329,6 +329,8 @@ keyPassword=跟上面一样的密码
 
 网页调试：CL 的浏览器桥（App 设置 → 高级 → CL browser）要用 WebView 的调试接口，而安卓一打开就是整个 app 的所有页面。所以只在 cl-helper 用浏览器桥的时候打开（从它的第一个请求起，到隐藏页面都关掉、再过 30 秒；隐藏页面 10 分钟没被用过也不再算），用完就关；你自己打开「网页调试」的情况除外。
 
+cl-helper：App 设置 → 高级 → Install cl-helper，会把已安装的 Character Library 自带的服务端插件（`extras/cl-helper/` 文件夹）复制进酒馆的插件文件夹，打开服务端插件，然后重启酒馆。要先装好 Character Library；以后在 Character Library 的 Settings > Info 里用 Update 更新。
+
 本机构建：先 `tools/stage_official_runtime.sh`，再 `tools/stage_st_bundle.sh`，然后按上面的方法跑 Gradle。
 在 GitHub 上构建：在仓库里添加 `KEYSTORE_B64` 和 `KEYSTORE_PASSWORD` 两个 secrets，然后 Actions → Build CL APK → Run workflow，会发布一个带签名 APK 的 Release。
 

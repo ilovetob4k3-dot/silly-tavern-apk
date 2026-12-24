@@ -329,6 +329,8 @@ This fork adds a browser bridge for the Character Library (CL) extension. Its bu
 
 WebView debugging: CL's browser bridge (App settings → 高级 → CL browser) needs the WebView DevTools socket, which Android opens for all of the app's pages at once. The app turns debugging on only while cl-helper is using the bridge (from its first request until its hidden pages are closed, plus 30 seconds; a hidden page unused for 10 minutes no longer counts) and off again afterwards, unless you turned on 网页调试 (Web debugging) yourself.
 
+cl-helper: App settings → 高级 → Install cl-helper copies Character Library's server plugin out of the installed Character Library (its `extras/cl-helper/` folder) into SillyTavern's plugins folder, turns on server plugins and restarts SillyTavern. Install Character Library first. After that, Character Library's own Update (Settings > Info) keeps cl-helper current.
+
 Building locally: `tools/stage_official_runtime.sh`, then `tools/stage_st_bundle.sh`, then Gradle as above.
 Building on GitHub: add the `KEYSTORE_B64` and `KEYSTORE_PASSWORD` repository secrets, then Actions → Build CL APK → Run workflow. It publishes a release with the signed APK.
 
