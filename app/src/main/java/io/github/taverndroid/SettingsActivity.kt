@@ -260,6 +260,11 @@ class SettingsActivity : ComponentActivity() {
             ServerService.restart(this)
         }
         list.addView(button("Open JanitorAI browser") { startActivity(Intent(this, JanitorBrowserActivity::class.java)) })
+        text("cl-helper", 16f, Color.WHITE).setPadding(0, dp(10), 0, 0)
+        hint("Character Library's server plugin (site sign-ins, JanitorAI, Saucepan capture). This copies it out of " +
+            "Character Library into SillyTavern, turns on 启用服务端插件 and restarts SillyTavern. Install Character " +
+            "Library first; later updates come from its Settings > Info.")
+        list.addView(button("Install cl-helper") { offerClHelperInstall() })
         list.addView(button("编辑 config.yaml") { startActivity(Intent(this, ConfigEditorActivity::class.java)) })
         list.addView(button("清除前端编译缓存") {
             confirm("清除前端编译缓存？", "酒馆会重启，下次打开稍慢一点。界面显示异常时可以试试。") {
@@ -428,6 +433,71 @@ class SettingsActivity : ComponentActivity() {
                     .setTitle("导入失败")
                     .setMessage("${it.message}\n\n导入前的数据已经备份在：\n${backup.getOrNull()}\n如果数据乱了，可以再导入这个备份恢复。")
                     .setPositiveButton("好", null).show()
+            }
+        }
+    }
+
+    // ------------------------------------------------------------ cl-helper
+
+    private fun offerClHelperInstall() {
+        val paths = StPaths(this)
+        val install = ClHelperInstall(paths.plugins, paths.extensions, paths.data)
+        lifecycleScope.launch {
+            val found = withContext(Dispatchers.IO) { runCatching { install.newestBundle() to install.installedVersion() } }
+            val (bundle, installed) = found.getOrElse {
+                toast("Could not look for Character Library: ${it.message}")
+                return@launch
+            }
+            if (bundle == null) {
+                AlertDialog.Builder(this@SettingsActivity)
+                    .setTitle("Character Library isn't installed")
+                    .setMessage("cl-helper comes with Character Library. Install it first: on the SillyTavern screen, " +
+                        "Extensions → Install extension, with\n$CL_REPO\n\nThen come back here.")
+                    .setPositiveButton("OK", null).show()
+                return@launch
+            }
+            val order = installed?.let { Fs.compareVersions(it, bundle.version) }
+            val (title, message, verb) = when {
+                order == null -> Triple("Install cl-helper?",
+                    "Copies cl-helper v${bundle.version} from Character Library into SillyTavern's plugins folder, " +
+                        "turns on 启用服务端插件 and restarts SillyTavern.", "Install")
+                order < 0 -> Triple("Update cl-helper?",
+                    "cl-helper v$installed is installed. This copies v${bundle.version} from Character Library over it " +
+                        "(the old files are kept as .bak) and restarts SillyTavern.", "Update")
+                order == 0 -> Triple("Reinstall cl-helper?",
+                    "cl-helper v$installed is installed, the same version Character Library has. Reinstalling copies " +
+                        "its files again (useful when Character Library says cl-helper is incomplete) and restarts SillyTavern.",
+                    "Reinstall")
+                else -> Triple("Put back an older cl-helper?",
+                    "cl-helper v$installed is installed, which is newer than the v${bundle.version} in Character Library. " +
+                        "This would replace it with the older one and restart SillyTavern.", "Replace")
+            }
+            AlertDialog.Builder(this@SettingsActivity).setTitle(title).setMessage(message)
+                .setPositiveButton(verb) { _, _ -> runClHelperInstall(install, bundle) }
+                .setNegativeButton("Cancel", null).show()
+        }
+    }
+
+    private fun runClHelperInstall(install: ClHelperInstall, bundle: ClHelperInstall.Bundle) {
+        lifecycleScope.launch {
+            val result = withContext(Dispatchers.IO) { runCatching { install.install(bundle) } }
+            result.onSuccess { written ->
+                ServerController.log.add("[cl-helper] installed v${bundle.version}: ${written.joinToString(", ")}")
+                val pluginsWereOff = !prefs.serverPlugins
+                prefs.serverPlugins = true
+                ServerService.restart(this@SettingsActivity)
+                AlertDialog.Builder(this@SettingsActivity)
+                    .setTitle("cl-helper v${bundle.version} installed")
+                    .setMessage("SillyTavern is restarting. When it's back, Character Library shows cl-helper under Settings > Info.")
+                    .setPositiveButton("OK", null)
+                    // The 启用服务端插件 switch above was drawn while it was off.
+                    .setOnDismissListener { if (pluginsWereOff) recreate() }
+                    .show()
+            }.onFailure {
+                AlertDialog.Builder(this@SettingsActivity)
+                    .setTitle("cl-helper wasn't installed")
+                    .setMessage(it.message ?: it.toString())
+                    .setPositiveButton("OK", null).show()
             }
         }
     }
@@ -679,6 +749,7 @@ class SettingsActivity : ComponentActivity() {
     private fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
 
     companion object {
+        private const val CL_REPO = "https://github.com/ilovetob4k3-dot/SillyTavern-CharacterLibrary"
         private const val SCALE_STEP = 5
         private val BG = Color.rgb(0x15, 0x11, 0x0e)
         private val ACCENT = Color.rgb(0xd9, 0xa5, 0x5b)
