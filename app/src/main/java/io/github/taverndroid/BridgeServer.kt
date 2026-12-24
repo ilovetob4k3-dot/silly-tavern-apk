@@ -34,6 +34,7 @@ class BridgeServer(
     class Reply(val code: Int, val json: String)
 
     private val threadCount = AtomicInteger()
+    private val quiet = QuietLog(LOG_EVERY_MS)
     /** Connections whose request has not arrived yet, oldest first. */
     private val waiting = ConcurrentLinkedDeque<Connection>()
     private val pool = ThreadPoolExecutor(
@@ -117,8 +118,9 @@ class BridgeServer(
             try {
                 handle(sock, this)
             } catch (e: IOException) {
-                // The client went away, reset, or was too slow: nothing to answer.
-                log("CL browser bridge connection ended: $e", null)
+                // The client went away, reset, or was too slow: nothing to answer. A port scan does
+                // this hundreds of times, so it is logged at most once per LOG_EVERY_MS.
+                quiet.note { more -> log("CL browser bridge connection ended: $e" + (if (more > 0) " (and $more more since the last such line)" else ""), null) }
             } catch (t: Throwable) {
                 log("CL browser bridge request failed", t)
             } finally {
@@ -208,7 +210,28 @@ class BridgeServer(
         out.flush()
     }
 
+    /** Lets one line through per [everyMs], counting the ones it held back. */
+    private class QuietLog(private val everyMs: Long) {
+        private var last = 0L
+        private var held = 0
+        private var started = false
+
+        fun note(emit: (held: Int) -> Unit) {
+            val now = System.nanoTime()
+            val due = synchronized(this) {
+                if (started && now - last < everyMs * 1_000_000) { held++; -1 } else {
+                    started = true
+                    last = now
+                    held.also { held = 0 }
+                }
+            }
+            if (due >= 0) emit(due)
+        }
+    }
+
     companion object {
+        /** A dropped connection is logged at most this often. */
+        const val LOG_EVERY_MS = 10_000L
         const val MAX_HEAD = 8 * 1024
         const val MAX_BODY = 4 * 1024
         /** cl-helper sends a request or two at a time; the rest are spare. */

@@ -61,6 +61,22 @@ class BridgeServerTest {
     }
 
     @Test
+    fun aBurstOfDroppedConnectionsLogsALineNotOneEach() {
+        val lines = Collections.synchronizedList(ArrayList<String>())
+        val quiet = ServerSocket(0, 16, InetAddress.getByName("127.0.0.1"))
+        val server = BridgeServer(token, { _, _ -> BridgeServer.Reply(200, "{}") }, { message, _ -> lines.add(message) })
+        thread(name = "test-bridge-quiet", isDaemon = true) { server.serve(quiet) }
+        try {
+            repeat(50) { Socket("127.0.0.1", quiet.localPort).apply { setSoLinger(true, 0) }.close() }
+            Thread.sleep(1500)
+            val ended = lines.filter { it.contains("connection ended") }
+            assertTrue("a port scan filled logcat: ${ended.size} lines", ended.size <= 1)
+        } finally {
+            quiet.close()
+        }
+    }
+
+    @Test
     fun aSilentClientIsDroppedWithinHalfASecond() {
         Socket("127.0.0.1", port).use { silent ->
             silent.soTimeout = 10_000

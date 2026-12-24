@@ -68,6 +68,20 @@ class TavernDroidBackTest(unittest.TestCase):
         self.assertIs(out["answer"], False)
         self.assertEqual(out["calls"], [])
 
+    # ---- Character Library's embedded panel on the SillyTavern page (CL 7.5+)
+
+    def test_embedded_panel_open_closes_its_top_layer_or_itself(self):
+        out = self.back(ids=["sheld"], clEmbeddedBack=True)
+        self.assertEqual(out["answer"], "handled")
+        self.assertEqual(out["calls"], ["clEmbeddedBack"])
+
+    def test_embedded_panel_not_shown_leaves_sillytavern_as_before(self):
+        self.assertIs(self.back(ids=["sheld"], clEmbeddedBack=False)["answer"], False)
+        self.assertIs(self.back(ids=["sheld"], clEmbeddedBack=False, dialogOpen=True)["answer"], True)
+
+    def test_embedded_panel_hook_that_throws_falls_back_to_sillytavern(self):
+        self.assertIs(self.back(ids=["sheld"], clEmbeddedBack="throw")["answer"], False)
+
     def test_a_page_with_no_cl_hooks_such_as_login_goes_to_the_background(self):
         # ST's /login has no #sheld and no CL hooks: Back minimises, as before the CL change.
         self.assertIs(self.back(path="login")["answer"], False)

@@ -47,6 +47,13 @@ if (page.clHasOpenLayer !== undefined) {
         return page.clHasOpenLayer;
     };
 }
+if (page.clEmbeddedBack !== undefined) {
+    window.clEmbeddedBack = () => {
+        calls.push('clEmbeddedBack');
+        if (page.clEmbeddedBack === 'throw') throw new Error('broken');
+        return page.clEmbeddedBack;
+    };
+}
 Object.assign(window, {
     window, self: window, location: { href: 'http://127.0.0.1:8000/' + (page.path || '') },
     URL, Blob, Event, EventTarget, setTimeout, clearTimeout,

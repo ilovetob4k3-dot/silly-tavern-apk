@@ -60,8 +60,14 @@ jobs:
           OFFICIAL_RELEASE: ${{ inputs.official_release }}
         run: bash tools/fetch_official.sh source build-cl/runtime-corresponding-source.zip "$OFFICIAL_RELEASE"
 
+      - name: Node.js 20
+        # actions/setup-node v4.4.0, pinned by commit like checkout. The bundle's npm ci runs on it, so
+        # the build does not depend on whatever Node the runner image happens to carry.
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '20'
+
       - name: Stage SillyTavern (tag and commit in runtime/st-release.txt)
-        # Node.js and npm are preinstalled on GitHub's Ubuntu runners.
         run: |
           node --version
           bash tools/stage_st_bundle.sh

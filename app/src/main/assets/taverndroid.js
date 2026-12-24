@@ -298,7 +298,8 @@
         //    If it throws, stay on the page: leaving would throw away CL's results and scroll.
         //  - older CL (or CL without the hook) has only clHasOpenLayer() and keeps its back stack in
         //    history (#g1, #g2...): 'history' asks the app for one step, which closes the top layer.
-        // A page with neither (ST's /login, say) falls through to the old answer below.
+        // A page with neither (ST's /login, say) falls through to the old answer below. On the
+        // SillyTavern page, CL's embedded panel answers first (clEmbeddedBack, below).
         if (!document.getElementById('sheld')) {
             if (typeof window.clCloseTopLayer === 'function') {
                 try {
@@ -314,6 +315,15 @@
                 } catch {
                     return 'history';
                 }
+            }
+        }
+        // Character Library's embedded panel on the SillyTavern page (CL 7.5+): Back closes the panel's
+        // top layer, or the panel itself when nothing is open in it. false: the panel is not shown.
+        if (typeof window.clEmbeddedBack === 'function') {
+            try {
+                if (window.clEmbeddedBack()) return 'handled';
+            } catch (error) {
+                console.warn('[酒馆] clEmbeddedBack failed', error);
             }
         }
         if (document.querySelector('dialog[open]')) return true;
