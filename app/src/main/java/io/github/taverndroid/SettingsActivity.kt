@@ -2,6 +2,7 @@ package io.github.taverndroid
 
 import android.app.AlertDialog
 import android.content.ClipData
+import android.os.PersistableBundle
 import android.content.ClipboardManager
 import android.content.Intent
 import android.graphics.Color
@@ -228,7 +229,7 @@ class SettingsActivity : ComponentActivity() {
         }
         showCreds()
         row(
-            button("复制用户名") { copy(prefs.lanUser) },
+            button("复制用户名") { copy(prefs.lanUser, sensitive = false) },
             button("复制密码") { copy(prefs.lanPassword) },
             button("换个密码") {
                 prefs.lanPassword = Prefs.randomPassword()
@@ -602,8 +603,14 @@ class SettingsActivity : ComponentActivity() {
             .setNegativeButton("取消", null).show()
     }
 
-    private fun copy(text: String) {
-        getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("password", text))
+    /** Copies [text]; a [sensitive] one (the password) is marked so Android hides it in its paste preview and history. */
+    private fun copy(text: String, sensitive: Boolean = true) {
+        val clip = ClipData.newPlainText(if (sensitive) "password" else "text", text)
+        if (sensitive) {
+            // ClipDescription.EXTRA_IS_SENSITIVE (Android 13+); the same key is honoured by older keyboards and launchers
+            clip.description.extras = PersistableBundle().apply { putBoolean("android.content.extra.IS_SENSITIVE", true) }
+        }
+        getSystemService(ClipboardManager::class.java).setPrimaryClip(clip)
         toast("已复制")
     }
 
