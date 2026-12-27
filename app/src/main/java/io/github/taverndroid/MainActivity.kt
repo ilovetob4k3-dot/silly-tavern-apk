@@ -162,6 +162,18 @@ class MainActivity : ComponentActivity() {
 
     private val askNotifications = registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
 
+    /** A site's sign-in window that the page opened; when it closes the page hears which one it was. */
+    private val signInWindow = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        val key = result.data?.getStringExtra(SignInBrowserActivity.EXTRA_SITE) ?: return@registerForActivityResult
+        if (SignInSites.find(key) == null || !::webView.isInitialized) return@registerForActivityResult
+        // the key is one of SignInSites' own names, quoted, so nothing from the page is run back to it.
+        // Character Library runs in an iframe of the SillyTavern page: tell the page and every frame.
+        val detail = org.json.JSONObject().put("site", key).toString()
+        val js = "(function(d){var send=function(w){try{w.dispatchEvent(new w.CustomEvent('jiuguan-signin-closed',{detail:d}))}catch(e){}};" +
+            "send(window);for(var i=0;i<window.frames.length;i++)send(window.frames[i]);})($detail)"
+        webView.evaluateJavascript(js, null)
+    }
+
     private val legacySave = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         val pending = pendingLegacySave ?: return@registerForActivityResult
         pendingLegacySave = null
@@ -997,6 +1009,19 @@ class MainActivity : ComponentActivity() {
 
         @JavascriptInterface
         fun openSettings() = runOnUiThread { this@MainActivity.openSettings() }
+
+        /**
+         * Opens a site's own sign-in page ([SignInSites]) for Character Library. False for any other
+         * name; when the window closes the page gets a 'jiuguan-signin-closed' event naming the site.
+         */
+        @JavascriptInterface
+        fun openSiteBrowser(site: String?): Boolean {
+            val found = SignInSites.find(site) ?: return false
+            runOnUiThread {
+                signInWindow.launch(Intent(this@MainActivity, SignInBrowserActivity::class.java).putExtra(SignInBrowserActivity.EXTRA_SITE, found.key))
+            }
+            return true
+        }
 
         @JavascriptInterface
         fun generationStarted(@Suppress("UNUSED_PARAMETER") type: String) {
