@@ -166,9 +166,12 @@ class MainActivity : ComponentActivity() {
     private val signInWindow = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         val key = result.data?.getStringExtra(SignInBrowserActivity.EXTRA_SITE) ?: return@registerForActivityResult
         if (SignInSites.find(key) == null || !::webView.isInitialized) return@registerForActivityResult
-        // the key is one of SignInSites' own names, quoted, so nothing from the page is run back to it
+        // the key is one of SignInSites' own names, quoted, so nothing from the page is run back to it.
+        // Character Library runs in an iframe of the SillyTavern page: tell the page and every frame.
         val detail = org.json.JSONObject().put("site", key).toString()
-        webView.evaluateJavascript("window.dispatchEvent(new CustomEvent('jiuguan-signin-closed',{detail:$detail}))", null)
+        val js = "(function(d){var send=function(w){try{w.dispatchEvent(new w.CustomEvent('jiuguan-signin-closed',{detail:d}))}catch(e){}};" +
+            "send(window);for(var i=0;i<window.frames.length;i++)send(window.frames[i]);})($detail)"
+        webView.evaluateJavascript(js, null)
     }
 
     private val legacySave = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
