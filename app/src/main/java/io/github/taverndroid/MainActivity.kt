@@ -1011,6 +1011,32 @@ class MainActivity : ComponentActivity() {
         fun openSettings() = runOnUiThread { this@MainActivity.openSettings() }
 
         /**
+         * Character Library's Settings › Info › Update inside this app: copies the newest cl-helper
+         * from Character Library into SillyTavern's plugins, as App settings' Install cl-helper does,
+         * turns on 启用服务端插件 and restarts SillyTavern (this screen reloads the page when it is
+         * back). Called on the bridge's own thread, so the copy does not hold up the screen. Answers
+         * {"ok":true,"version":"…"} or {"ok":false,"error":"…"}.
+         */
+        @JavascriptInterface
+        fun updateClHelper(): String {
+            val answer = org.json.JSONObject()
+            return try {
+                val paths = StPaths(this@MainActivity)
+                val install = ClHelperInstall(paths.plugins, paths.extensions, paths.data)
+                val bundle = install.newestBundle()
+                    ?: return answer.put("ok", false).put("error", "Character Library's copy of cl-helper wasn't found").toString()
+                val written = install.install(bundle)
+                ServerController.log.add("[cl-helper] installed v${bundle.version} from Character Library's Update: ${written.joinToString(", ")}")
+                prefs.serverPlugins = true
+                // after this answer has reached the page
+                container.postDelayed({ ServerService.restart(this@MainActivity) }, 800)
+                answer.put("ok", true).put("version", bundle.version).toString()
+            } catch (e: Exception) {
+                answer.put("ok", false).put("error", e.message ?: e.toString()).toString()
+            }
+        }
+
+        /**
          * Opens a site's own sign-in page ([SignInSites]) for Character Library. False for any other
          * name; when the window closes the page gets a 'jiuguan-signin-closed' event naming the site.
          */
