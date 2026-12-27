@@ -1,5 +1,6 @@
 package io.github.taverndroid
 
+import android.content.Intent
 import android.graphics.Color
 import android.os.Bundle
 import android.view.Gravity
@@ -21,23 +22,32 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.updatePadding
 
 /**
- * A visible janitorai.com window that shares cookies with the hidden views Character Library uses.
- * For signing in by hand, or getting past a Cloudflare check, when CL's own login can't. Afterwards
- * CL's "Log in" picks up the existing session (cl-helper reads the session cookie before it types).
+ * A visible window on one site's own pages ([SignInSites]), sharing cookies and storage with the
+ * hidden views Character Library uses. For signing in by hand, or getting past a Cloudflare check,
+ * where CL can't sign in itself. Afterwards cl-helper reads what the site kept: JanitorAI's session
+ * (CL's "Log in" picks it up), CharacterTavern's session cookie, Chub's token.
+ *
+ * Opened by App settings (JanitorAI) or by the page through openSiteBrowser; closing it returns
+ * [EXTRA_SITE] so the page can be told which window closed.
  */
-class JanitorBrowserActivity : ComponentActivity() {
+class SignInBrowserActivity : ComponentActivity() {
     private lateinit var web: WebView
     private lateinit var title: TextView
+
+    private lateinit var site: SignInSites.Site
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
+        site = SignInSites.forIntent(intent.getStringExtra(EXTRA_SITE))
+        // Done, back and a crashed page all end here; the opener learns which window it was
+        setResult(RESULT_OK, Intent().putExtra(EXTRA_SITE, site.key))
         val density = resources.displayMetrics.density
         val pad = (8 * density).toInt()
 
         title = TextView(this).apply {
             setTextColor(Color.WHITE)
-            text = "JanitorAI (for Character Library)"
+            text = "${site.title} (for Character Library)"
             maxLines = 1
         }
         val done = Button(this).apply {
@@ -87,7 +97,7 @@ class JanitorBrowserActivity : ComponentActivity() {
                 if (web.canGoBack()) web.goBack() else finish()
             }
         })
-        if (savedInstanceState == null) web.loadUrl("https://janitorai.com/") else web.restoreState(savedInstanceState)
+        if (savedInstanceState == null) web.loadUrl(site.url) else web.restoreState(savedInstanceState)
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -104,5 +114,10 @@ class JanitorBrowserActivity : ComponentActivity() {
         (web.parent as? ViewGroup)?.removeView(web)
         web.destroy()
         super.onDestroy()
+    }
+
+    companion object {
+        /** Which site ([SignInSites] key), in the opening intent and in the result. */
+        const val EXTRA_SITE = "io.github.taverndroid.SIGN_IN_SITE"
     }
 }

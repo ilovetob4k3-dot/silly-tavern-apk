@@ -259,7 +259,14 @@ class SettingsActivity : ComponentActivity() {
             prefs.clBrowser = it
             ServerService.restart(this)
         }
-        list.addView(button("Open JanitorAI browser") { startActivity(Intent(this, JanitorBrowserActivity::class.java)) })
+        list.addView(button("Open JanitorAI browser") { startActivity(Intent(this, SignInBrowserActivity::class.java)) })
+        for (key in listOf("chartavern", "chub")) {
+            val site = SignInSites.find(key) ?: continue
+            // the same window CL opens from its own Sign in button; CL takes the sign-in from there
+            list.addView(button("Open ${site.title} sign-in") {
+                startActivity(Intent(this, SignInBrowserActivity::class.java).putExtra(SignInBrowserActivity.EXTRA_SITE, site.key))
+            })
+        }
         text("cl-helper", 16f, Color.WHITE).setPadding(0, dp(10), 0, 0)
         hint("Character Library's server plugin (site sign-ins, JanitorAI, Saucepan capture). This copies it out of " +
             "Character Library into SillyTavern, turns on 启用服务端插件 and restarts SillyTavern. Install Character " +
