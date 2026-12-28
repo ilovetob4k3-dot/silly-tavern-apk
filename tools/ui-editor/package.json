@@ -1,0 +1,14 @@
+{
+  "name": "jiuguan-ui-editor",
+  "private": true,
+  "description": "Builds app/src/main/assets/ui/editor.bundle.js, the CodeMirror view behind the full-screen message editor.",
+  "type": "module",
+  "scripts": { "build": "esbuild src/editor-view.js --bundle --format=esm --minify --legal-comments=eof --target=chrome110 --outfile=../../app/src/main/assets/ui/editor.bundle.js" },
+  "dependencies": {
+    "@codemirror/commands": "6.11.0",
+    "@codemirror/search": "6.7.1",
+    "@codemirror/state": "6.7.1",
+    "@codemirror/view": "6.43.9"
+  },
+  "devDependencies": { "esbuild": "0.25.10" }
+}

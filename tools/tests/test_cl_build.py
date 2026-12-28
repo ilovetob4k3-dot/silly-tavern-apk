@@ -354,7 +354,7 @@ class SourceOfferTest(unittest.TestCase):
         for wanted in ("io.github.jiuguan.cl", ".github/workflows/build-cl.yml", "runtime/official-release.txt",
                        "runtime/st-release.txt", "corresponding-source.zip",
                        # Opened from Chrome on the phone, SillyTavern now asks for the app's login.
-                       "Chrome", "用户名和密码", "App 设置 → 高级"):
+                       "Chrome", "用户名和密码", "App 设置 → 系统 → 局域网和登录"):
             self.assertTrue(wanted in text, f"README.zh.md does not mention {wanted}")
         for stale in ("本仓库不会在 GitHub 上自动构建或签名 APK", "不构建或签名 APK", "GitHub 上只跑源码测试"):
             self.assertFalse(stale in text, f"README.zh.md still says: {stale}")
@@ -362,7 +362,7 @@ class SourceOfferTest(unittest.TestCase):
     def test_bilingual_readme_points_at_the_cl_build_and_the_login(self):
         text = (ROOT / "README.md").read_text(encoding="utf-8")
         for wanted in ("io.github.jiuguan.cl", ".github/workflows/build-cl.yml", "corresponding-source.zip",
-                       "用户名和密码", "user name and password", "App 设置 → 高级"):
+                       "用户名和密码", "user name and password", "App 设置 → 系统 → 局域网和登录"):
             self.assertTrue(wanted in text, f"README.md does not mention {wanted}")
 
 

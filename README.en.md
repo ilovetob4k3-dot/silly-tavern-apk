@@ -7,13 +7,13 @@
 No setup and no Termux required. Download the APK, install it and open the complete SillyTavern app; Node.js and git are already built in.
 For arm64 Android phones (Android 10 or later). The app's own screens are in Chinese only; it is tuned for the aggressive battery management on vivo / OriginOS.
 
-"Jiuguan" (酒馆) means "tavern". In this README, app buttons are given with their Chinese label followed by an English translation in parentheses, so you can find them on screen.
+"Jiuguan" (酒馆) means "tavern". The app is in English, and in Chinese on a phone that is set to Chinese. "App settings" below means the screen under ☰ → App Settings → Phone & Server Settings.
 
 ## Download the APK
 
 - Download: get the latest `jiuguan-<version>-st<SillyTavern version>-arm64.apk` from [Releases](https://github.com/Mtaisha/silly-tavern-apk/releases/latest). Open the page in your phone's browser and download it directly.
 - App updates: every new version is published on [Releases](https://github.com/Mtaisha/silly-tavern-apk/releases). Download the new APK and install it over the old one — no need to uninstall; chats, characters and settings stay.
-  In the app, ☰ → 酒馆 App 设置 (App settings) → 关于 (About) → 源代码和新版本 (Source code and new versions) also takes you to this repository.
+  In the app, ☰ → App Settings → Phone & Server Settings → About → Source Code also takes you to this repository.
 - SillyTavern updates: no need to wait for a new APK — SillyTavern can be upgraded inside the app, see [Upgrading SillyTavern](#upgrading-sillytavern).
 - arm64-v8a only (practically every Android phone from recent years).
 
@@ -31,7 +31,7 @@ If you have been running SillyTavern in Termux, you can move everything over: ch
 
    The first time, Android asks for storage permission — tap Allow. When it finishes, your phone's Download folder contains `酒馆数据包-<date>.zip` ("tavern data package").
 2. Install Jiuguan, open it once and wait until the SillyTavern interface appears.
-3. ☰ → 酒馆 App 设置 (App settings) → 数据 (Data) → 导入数据包（zip）(Import data package) → pick that zip. The app first backs up its current data automatically, then imports and restarts SillyTavern.
+3. ☰ → App Settings → Phone & Server Settings → Your Data → Import → pick that zip. The app first backs up its current data automatically, then imports and restarts SillyTavern.
 
 The export script is this repository's companion tool; its source is [`tools/termux-export.sh`](tools/termux-export.sh). It reads file bytes to compress and verify them, but never parses, prints or uploads their contents. Its messages are in Chinese.
 The package contains your API keys, so don't share it or upload it anywhere. For more options, the package format and exactly what the import does, see [Importing data (details)](#importing-data-details).
@@ -52,12 +52,12 @@ The package contains your API keys, so don't share it or upload it anywhere. For
 ### Everyday use: like any other app
 
 - SillyTavern starts only when you open the app. Until it's up you see the splash screen (a picture, "Silly Tavern" in script lettering and a thin progress bar). The first launch unpacks the program and takes longer (a minute or two).
-- Switch to another app (to order takeout, say): SillyTavern keeps running in the background, with a persistent "酒馆 · 营业中" ("open for business") notification. Come back and carry on; a reply that's being generated keeps going.
-- Swipe the app away in Recents: the Node process, the foreground service and the wake lock all end, and the app process exits — nothing is left running. The 退出 (Exit) button in the notification and in App settings does the same.
+- Switch to another app (to order takeout, say): SillyTavern keeps running in the background, with a persistent "Running" notification. Come back and carry on; a reply that's being generated keeps going.
+- Swipe the app away in Recents: the Node process, the foreground service and the wake lock all end, and the app process exits — nothing is left running. The Quit button in the notification and in App settings does the same.
 - Back button: first closes open panels / popups in SillyTavern; if there's nothing to close, it sends the app to the background (it keeps running).
-- Where App settings are: ☰ menu at the bottom left of SillyTavern → 酒馆 App 设置; or long-press the home screen icon → App 设置.
+- Where App settings are: ☰ menu at the bottom left of SillyTavern → App Settings, and from there Phone & Server Settings; or long-press the home screen icon → App Settings.
 
-SillyTavern listens only on `127.0.0.1` on the phone itself and is not exposed to your local network by default (you can turn that on under App settings → 高级 (Advanced)). Other apps on the phone can reach `127.0.0.1` too, so SillyTavern always asks for a login: the app logs in by itself, and App settings → 高级 shows the user name and password (with copy buttons). To open SillyTavern in Chrome on the phone, go to `http://127.0.0.1:8800` and enter them when Chrome asks.
+SillyTavern listens only on `127.0.0.1` on the phone itself and is not exposed to your local network by default (you can turn that on under App settings → System → Other Devices & Login). Other apps on the phone can reach `127.0.0.1` too, so SillyTavern always asks for a login: the app logs in by itself, and App settings → System → Other Devices & Login shows the user name and password (with copy buttons). To open SillyTavern in Chrome on the phone, go to `http://127.0.0.1:8800` and enter them when Chrome asks.
 
 ---
 
@@ -151,9 +151,9 @@ zip -r ~/storage/downloads/酒馆数据包.zip data config.yaml plugins public/s
 
 ### Importing in the app
 
-☰ → 酒馆 App 设置 (App settings) → 数据 (Data) → 导入数据包（zip）(Import data package) → pick the zip → start. The app then:
+☰ → App Settings → Phone & Server Settings → Your Data → Import → pick the zip → start. The app then:
 
-1. Backs up the app's current data to `Download/酒馆/自动备份/导入前-<date>.zip` (only the latest 3 automatic backups are kept). If the backup fails, the import stops there.
+1. Backs up the app's current data to `Download/酒馆/自动备份/before import-<date>.zip` (only the latest 3 automatic backups are kept). If the backup fails, the import stops there.
 2. Pauses SillyTavern.
 3. Merges: files in the zip overwrite existing ones; files that aren't in the zip are left alone. Extensions and plugins are replaced as whole folders — if the zip contains an extension, it replaces the existing copy (so old and new git files don't get mixed); extensions not in the zip are kept.
 4. Reopens SillyTavern and asks whether to turn on [battery saver and smoothness](#battery-saver-and-smoothness) as well (nothing changes unless you tap it).
@@ -166,7 +166,7 @@ About `secrets.json` (API keys): it's extracted from the zip only on your phone 
 
 ## Exporting data
 
-☰ → 酒馆 App 设置 → 数据 → 一键导出全部数据 (Export all data). This creates `Download/酒馆/酒馆数据-<date>.zip` in the same format as the package above (`data/`, `config.yaml`, `plugins/`, `extensions/`), which you can import again later.
+☰ → App Settings → Phone & Server Settings → Your Data → Export. This creates `Download/酒馆/SillyTavern data-<date>.zip` in the same format as the package above (`data/`, `config.yaml`, `plugins/`, `extensions/`), which you can import again later.
 
 Single chats, character cards and other files exported from inside SillyTavern are saved to `Download/酒馆/`; you get a notification and can tap it to open the file.
 
@@ -174,7 +174,7 @@ Single chats, character cards and other files exported from inside SillyTavern a
 
 ## Screen: fullscreen, scaling, notches, keyboard, landscape
 
-All under ☰ → 酒馆 App 设置 → 显示 (Display):
+All under ☰ → App Settings → Phone & Server Settings → Interface:
 
 - There's no address bar; SillyTavern fills the whole screen.
 - Hide status bar / hide navigation bar: two separate switches. When hidden, swipe from the screen edge to bring them back for a moment.
@@ -189,10 +189,10 @@ All under ☰ → 酒馆 App 设置 → 显示 (Display):
 
 When you open the app you first see the splash screen: a picture, "Silly Tavern" in script lettering and a thin progress bar. The source images of the default splash picture and icon are in `design/`.
 
-☰ → 酒馆 App 设置 → 开屏和图标 (Splash and icon):
+☰ → App Settings → Phone & Server Settings → Splash & Icon:
 
-- 换开屏图片 (Change splash picture): pick a picture to fill the whole splash screen, with the lettering and progress bar on top of it near the bottom (portrait pictures work best). It takes effect the next time you open the app. 恢复默认开屏 (Restore default splash) brings back the default picture.
-- 用一张图做桌面图标 (Use a picture as the home screen icon): Android doesn't let an app replace its own icon, so this creates a new "酒馆" shortcut on the home screen with your picture. It opens the app just the same, and you can tuck the original icon away in a folder. Picking another picture later replaces this shortcut's picture. On vivo and similar phones, give 酒馆 the "home screen shortcuts" permission in the phone's settings, otherwise nothing happens when you tap it.
+- Splash Picture: pick a picture to fill the whole splash screen, with the lettering and progress bar on top of it near the bottom (portrait pictures work best). It takes effect the next time you open the app. 恢复默认开屏 (Restore default splash) brings back the default picture.
+- Home Screen Icon: Android doesn't let an app replace its own icon, so this creates a new "酒馆" shortcut on the home screen with your picture. It opens the app just the same, and you can tuck the original icon away in a folder. Picking another picture later replaces this shortcut's picture. On vivo and similar phones, give 酒馆 the "home screen shortcuts" permission in the phone's settings, otherwise nothing happens when you tap it.
 - The notification's small icon follows along: Android only allows a single-color silhouette for the small icon on the left of notifications and in the status bar, so the app cuts the shape out of your picture as a white silhouette. Pictures with a clean background work best; if nothing usable can be cut out (a busy photo, for example), the default door silhouette stays. vivo and other Chinese-brand systems draw the app's own icon on the left of notifications, which the app can't change, so that stays the default door; changing it means changing the default icon and rebuilding (see below). 恢复默认图标 (Restore default icon) puts the notification back to the default door; the home screen shortcut has to be removed by hand with a long press.
 
 If you build it yourself and want different default pictures: replace the two source images in `design/`, run `python design/make_assets.py` (needs Pillow), then rebuild. If the composition is different, adjust the crop coordinates in the script.
@@ -201,7 +201,7 @@ If you build it yourself and want different default pictures: replace the two so
 
 ## Battery saver and smoothness
 
-Optional — nothing changes unless you tap it. Use App settings → 显示 → 一键「省电流畅」 (one-tap battery saver and smoothness), or the dialog that appears after importing data. It changes these four settings for the current user (exactly as if you changed them yourself in SillyTavern's User Settings; they're saved normally):
+Optional — nothing changes unless you tap it. Use App settings → Interface → Low-Power Preset, or the dialog that appears after importing data. It changes these four settings for the current user (exactly as if you changed them yourself in SillyTavern's User Settings; they're saved normally):
 
 | Setting | Changed to |
 |---|---|
@@ -220,7 +220,7 @@ The app also turns on hardware acceleration by default and lets the WebView rast
 
 - Frontend extensions (third-party extensions installed via git): install them right in SillyTavern under Extensions → Install extension with the git URL; the app ships with git. You need to be able to reach GitHub.
   - Extensions installed for the current user only are in `data/<user>/extensions/`; those installed for all users are in the shared `extensions/`.
-- Server plugins: force-enabled by default (you can turn them off under App settings → 高级 (Advanced)). They live in the shared `plugins/` directory — just bring them in with a data package; SillyTavern still tries to auto-update plugins with git at startup, as usual.
+- Server plugins: force-enabled by default (you can turn them off under App settings → System → Server). They live in the shared `plugins/` directory — just bring them in with a data package; SillyTavern still tries to auto-update plugins with git at startup, as usual.
 - Plugins and extensions are kept outside the program directory, so upgrading SillyTavern doesn't wipe them.
 - No Python / uvx or similar environments are bundled. Plugins that ship compiled native modules (`.node` files) may need to be reinstalled inside the app.
 
@@ -228,17 +228,17 @@ The app also turns on hardware acceleration by default and lets the WebView rast
 
 ## Upgrading SillyTavern
 
-☰ → 酒馆 App 设置 → SillyTavern 本体 (SillyTavern itself) → 检查更新 (Check for updates). When there's a new version, the button changes to 升级到 x.y.z (Upgrade to x.y.z). After you tap it:
+☰ → App Settings → Phone & Server Settings → SillyTavern Version → Check for Updates. When there's a new version, the button changes to Update to x.y.z. After you tap it:
 
-1. your data is backed up automatically to `Download/酒馆/自动备份/升级前-<date>.zip`;
+1. your data is backed up automatically to `Download/酒馆/自动备份/before update-<date>.zip`;
 2. the new version's source code is downloaded from GitHub;
 3. its dependencies are installed on the phone with the npm bundled in the app (just like `npm install` in Termux; a few minutes);
 4. after a pause of a few seconds it switches to the new program and restarts automatically.
 
-You can keep chatting while it downloads and installs dependencies. You need to be able to reach GitHub and npm; if npm is slow, tap 用国内镜像 (use the China mirror) in the same place.
+You can keep chatting while it downloads and installs dependencies. You need to be able to reach GitHub and npm; if npm is slow, choose the mirror under Package Source in the same place.
 Upgrading only replaces the program directory — data, config.yaml, plugins and extensions are untouched. If the upgrade fails, you stay on the previous version and your data is unchanged.
 
-Going back: 恢复到安装包自带版本 (Restore the version bundled with the APK), or 修复程序文件 (Repair program files), re-extracts the SillyTavern bundled in the APK; your data is unaffected.
+Going back: Restore Bundled Version re-extracts the SillyTavern bundled in the APK; your data is unaffected.
 When you later install a new APK that bundles a newer SillyTavern, it switches to that version automatically as well.
 
 New versions of the app itself aren't upgraded here — download the new APK from [Releases](https://github.com/Mtaisha/silly-tavern-apk/releases) and install it over the old one.
@@ -249,28 +249,28 @@ New versions of the app itself aren't upgraded here — download the new APK fro
 
 vivo's battery management is aggressive. The settings below decide whether replies still come through after you switch away or the screen goes off. Menu names may differ slightly between OriginOS versions:
 
-1. Unrestricted battery: the first time a reply is generated, the app asks you — tap 去允许 (Allow); or go to App settings → 后台运行 (Background) → 允许不限制 (Allow unrestricted) and allow it in the system dialog.
-2. Allow high background power consumption: App settings → 后台运行 → 系统应用设置 (System app settings) → Battery (or "Power consumption management") → turn on "Allow high background power consumption".
+1. Unrestricted battery: the first time a reply is generated, the app asks you — tap Allow; or go to App settings → Notifications & Background → Allow Unrestricted and allow it in the system dialog.
+2. Allow high background power consumption: App Settings → Phone & Server Settings → Notifications & Background → System Settings → Battery (or "Power consumption management") → turn on "Allow high background power consumption".
    You can also get there from the phone's Settings → Battery → Background power consumption management → 酒馆 → allow high background power consumption.
 3. Notifications: allow 酒馆 to post notifications (you're asked on first launch). The persistent notification tells the system the app is running a foreground service; you also get notified when a character replies while you're away.
 4. Don't "lock" 酒馆 in Recents — you want swiping it away to stop it completely, and a lock keeps one-tap cleanup from clearing it.
 5. There's no need for "auto-start" or "associated start": the app only runs while you have it open.
 
-The first line of App settings → 后台运行 shows whether it's currently unrestricted.
+App settings → Notifications & Background shows whether it's currently unrestricted.
 
 ---
 
 ## Troubleshooting
 
-- Logs: ☰ → 酒馆 App 设置 → 查看日志 (View logs) (or long-press the home screen icon → 酒馆日志 (Logs)). This is the live output of the SillyTavern server, plus the steps of in-app upgrades and imports. 分享日志文件 (Share log file) at the top sends the full log to someone (it never contains API keys, but may contain bits of your chats — take a look before sharing).
+- Logs: ☰ → App Settings → Server Logs (or long-press the home screen icon → Server Logs). This is the live output of the SillyTavern server, plus the steps of in-app upgrades and imports. 分享日志文件 (Share log file) at the top sends the full log to someone (it never contains API keys, but may contain bits of your chats — take a look before sharing).
   - The full log file is in the app's private directory at `files/st/logs/server.log`; the previous run's log is `server.previous.log`.
-- Won't open / keeps spinning: if startup fails, the splash screen switches to an explanation of the error with 重试 (Retry), 日志 (Logs) and 设置 (Settings) buttons, and the startup log scrolling below.
-  - Port in use: the app uses port 8800 (SillyTavern in Termux defaults to 8000, so they normally don't clash). If another program is using 8800, close it or pick another port under App settings → 高级.
-  - "Killed by the system, most likely low on memory": close some background apps, or raise the Node.js memory limit under 高级.
-- The interface looks wrong: App settings → 高级 → 清除前端编译缓存 (Clear the frontend build cache).
-- Program files are damaged: App settings → SillyTavern 本体 → 修复程序文件 (Repair program files) (your data isn't touched).
+- Won't open / keeps spinning: if startup fails, the splash screen switches to an explanation of the error with Try Again, Logs and Settings buttons, and the startup log scrolling below.
+  - Port in use: the app uses port 8800 (SillyTavern in Termux defaults to 8000, so they normally don't clash). If another program is using 8800, close it or pick another port under App settings → System → Server.
+  - "Killed by the system, most likely low on memory": close some background apps, or raise the memory limit under App settings → System → Server.
+- The interface looks wrong: App settings → Development → Clear Frontend Cache.
+- Program files are damaged: App settings → SillyTavern Version → Restore Bundled Version (your data isn't touched).
 - A local build failed: start with the first failing step in the terminal. `.github/workflows/checks.yml` only checks public source; `.github/workflows/build-cl.yml` builds a signed CL APK when you run it by hand (see [CL builds](#cl-builds-character-library)).
-- Going deeper (phone connected to a computer with USB debugging on): `adb logcat -s Jiuguan` shows the app's own log; after turning on 网页调试 (Web debugging) under App settings → 高级, open `chrome://inspect` in Chrome on the computer to debug the SillyTavern page.
+- Going deeper (phone connected to a computer with USB debugging on): `adb logcat -s Jiuguan` shows the app's own log; after turning on Web Debugging under App settings → Development, open `chrome://inspect` in Chrome on the computer to debug the SillyTavern page.
 
 ---
 
@@ -278,7 +278,7 @@ The first line of App settings → 后台运行 shows whether it's currently unr
 
 | | Original TavernDroid | Jiuguan |
 |---|---|---|
-| Name, language | TavernDroid, English | 「酒馆」, all Chinese, new splash screen and icon |
+| Name, language | TavernDroid, English | 「酒馆」, English or Chinese, new splash screen and icon |
 | Package name | `io.github.taverndroid` | `io.github.jiuguan` (both can be installed side by side without affecting each other); this fork's CL builds are `io.github.jiuguan.cl`, so they install beside the official app too |
 | PIN lock | 6-digit PIN forced on first launch, auto-lock after 5 minutes idle | Removed; open and use |
 | Background | Can be set to keep running after being swiped away and to start at boot | Like any other app: starts only when opened; keeps running when you switch to another app; swiping it away in Recents ends everything (Node process, foreground service, wake lock, app process). No start at boot |
@@ -319,6 +319,12 @@ The full flow is: verify and prepare the locked Termux runtime → clone SillyTa
 
 ---
 
+## Extra screens
+
+The app adds an App Settings screen, themes per character or chat, a full-screen message editor and chat and menu thinning to
+SillyTavern, most of them from [TauriTavern](https://github.com/Darkatse/TauriTavern). They can be turned off under
+App Settings → Phone & Server Settings → Interface → Extra Screens. See [docs/EXTRA_SCREENS.md](docs/EXTRA_SCREENS.md).
+
 ## CL builds (Character Library)
 
 This fork adds a browser bridge for the Character Library (CL) extension. Its builds:
@@ -327,9 +333,9 @@ This fork adds a browser bridge for the Character Library (CL) extension. Its bu
 - reuse the runtime (Node.js, git, npm, Termux libraries) of the official release pinned in `runtime/official-release.txt`. That file pins each release's APK and `…-corresponding-source.zip` by SHA-256; `tools/fetch_official.sh` refuses any other release and any download with another hash;
 - ship the SillyTavern release pinned in `runtime/st-release.txt` (tag and commit: a tag that points elsewhere upstream is refused), with this repository's `patches/`, built by `tools/stage_st_bundle.sh`. Local builds and GitHub builds use the same pin, so both ship the same SillyTavern. The app never unpacks an older bundled SillyTavern over a newer installed one (it keeps the installed one and says so in the log; 恢复到安装包自带版本 still forces it).
 
-WebView debugging: CL's browser bridge (App settings → 高级 → CL browser) needs the WebView DevTools socket, which Android opens for all of the app's pages at once. The app turns debugging on only while cl-helper is using the bridge (from its first request until its hidden pages are closed, plus 30 seconds; a hidden page unused for 10 minutes no longer counts) and off again afterwards, unless you turned on 网页调试 (Web debugging) yourself.
+WebView debugging: CL's browser bridge (App settings → Character Library → Browser for JanitorAI) needs the WebView DevTools socket, which Android opens for all of the app's pages at once. The app turns debugging on only while cl-helper is using the bridge (from its first request until its hidden pages are closed, plus 30 seconds; a hidden page unused for 10 minutes no longer counts) and off again afterwards, unless you turned on 网页调试 (Web debugging) yourself.
 
-cl-helper: App settings → 高级 → Install cl-helper copies Character Library's server plugin out of the installed Character Library (its `extras/cl-helper/` folder) into SillyTavern's plugins folder, turns on server plugins and restarts SillyTavern. Install Character Library first. After that, Character Library's own Update (Settings > Info) keeps cl-helper current.
+cl-helper: App settings → Character Library → Install copies Character Library's server plugin out of the installed Character Library (its `extras/cl-helper/` folder) into SillyTavern's plugins folder, turns on server plugins and restarts SillyTavern. Install Character Library first. After that, Character Library's own Update (Settings > Info) keeps cl-helper current.
 
 Building locally: `tools/stage_official_runtime.sh`, then `tools/stage_st_bundle.sh`, then Gradle as above.
 Building on GitHub: add the `KEYSTORE_B64` and `KEYSTORE_PASSWORD` repository secrets, then Actions → Build CL APK → Run workflow. It publishes a release with the signed APK.
@@ -345,13 +351,13 @@ After installing, go through these one by one; each item says what counts as a p
 - [ ] It opens after installing
   Install the APK → tap the icon. You see the splash screen (planet picture + "Silly Tavern" in script lettering + thin progress bar); on first launch, after a minute or two, the SillyTavern 1.19.0 interface appears.
 - [ ] After importing data, chats and characters are all there
-  ☰ → 酒馆 App 设置 → 导入数据包 → pick the zip made in Termux. Afterwards: the character list shows your characters; opening a character shows its full chat history; world info and presets are there; the API keys in API Connections don't need to be entered again (it connects right away). Download/酒馆/自动备份/ has a new "导入前-…" zip.
+  ☰ → App Settings → Phone & Server Settings → Your Data → Import → pick the zip made in Termux. Afterwards: the character list shows your characters; opening a character shows its full chat history; world info and presets are there; the API keys in API Connections don't need to be entered again (it connects right away). Download/酒馆/自动备份/ has a new "导入前-…" zip.
 - [ ] Replies still arrive after 10 minutes with the screen off
   First do items 1 and 2 of the [vivo switches](#switches-to-turn-on-for-vivo--originos). Send a message so a character starts replying → lock the screen right away → wait 10 minutes → unlock: the reply is complete (and you should have received a "new reply" notification meanwhile). Send another message; the reply works normally.
 - [ ] Switching to another app and back
   While a reply is being generated, switch to another app for a few minutes and come back: the reply continues / has finished, and the page doesn't need to reload.
 - [ ] Swiping it away stops it completely
-  Swipe the app away in Recents: the "酒馆 · 营业中" notification disappears. Tap the icon again and the splash screen shows up while it starts (proving it had really stopped).
+  Swipe the app away in Recents: the "Running" notification disappears. Tap the icon again and the splash screen shows up while it starts (proving it had really stopped).
 - [ ] Scaling works
   App settings → 显示 → drag the scale to 130% → go back: text and buttons both get bigger, there's no horizontal scrollbar, and the top icons aren't pushed off screen. Swipe the app away and reopen it: still 130%.
 - [ ] Fullscreen works
@@ -416,6 +422,6 @@ st/logs/         logs
 
 GNU AGPL-3.0 (see `LICENSE`), the same as upstream TavernDroid and SillyTavern. The Jiuguan project modified SillyTavern on 2026-10-18; [`patches/README.md`](patches/README.md) records each change and date. Both the native app and the LAN-accessible Web welcome panel link to this repository's source.
 
-The exact Termux binary versions, hashes, licenses, homepages and immutable build recipes are recorded under `runtime/`. A build fails if a license body is missing, a binary hash drifts, or a package contains only a “see another file” placeholder. Complete notices are packaged under App settings → 关于 (About) → 开源许可 (Open-source licenses). Every signed official Release also publishes `jiuguan-*-corresponding-source.zip` beside the APK, containing the exact Jiuguan, SillyTavern, Git, less and libiconv sources plus the pinned Termux build scripts. For CL builds, see [CL builds](#cl-builds-character-library). The Pinyon Script splash lettering's SIL OFL 1.1 license is packaged too.
+The exact Termux binary versions, hashes, licenses, homepages and immutable build recipes are recorded under `runtime/`. A build fails if a license body is missing, a binary hash drifts, or a package contains only a “see another file” placeholder. Complete notices are packaged under App Settings → Phone & Server Settings → About → Licenses. Every signed official Release also publishes `jiuguan-*-corresponding-source.zip` beside the APK, containing the exact Jiuguan, SillyTavern, Git, less and libiconv sources plus the pinned Termux build scripts. For CL builds, see [CL builds](#cl-builds-character-library). The Pinyon Script splash lettering's SIL OFL 1.1 license is packaged too.
 
 This project is not affiliated with the SillyTavern team or the TavernDroid author.

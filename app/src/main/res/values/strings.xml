@@ -1,9 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- English; values-zh has the Chinese texts. Texts in the code use tr() in Words.kt. -->
 <resources>
-    <string name="app_name">酒馆 CL</string>
+    <string name="app_name" translatable="false">酒馆 CL</string>
     <string name="splash_title" translatable="false">Silly Tavern</string>
-    <string name="shortcut_settings">App 设置</string>
-    <string name="shortcut_log">酒馆日志</string>
+    <string name="shortcut_settings">App Settings</string>
+    <string name="shortcut_log">Server Logs</string>
+    <string name="licenses">Licenses</string>
+    <string name="sign_in">Sign in</string>
     <string name="source_url" translatable="false">https://github.com/ilovetob4k3-dot/silly-tavern-apk</string>
-    <string name="license_notice">「酒馆」是在 TavernDroid（AGPL-3.0）基础上改出来的版本，同样以 GNU AGPL-3.0 授权。它运行原版 SillyTavern（AGPL-3.0，只附带源码仓库 patches/ 里列出的小修复），Node.js（MIT）和 git（GPL-2.0）来自 Termux 项目的编译版本。开屏上的花体字是 Pinyon Script（SIL OFL 1.1）。与 SillyTavern 官方团队无关。</string>
+    <string name="license_notice">This app is a modified version of TavernDroid (AGPL-3.0) and is licensed under the GNU AGPL-3.0 as well. It runs the original SillyTavern (AGPL-3.0) with only the small fixes listed under patches/ in the source repository. Node.js (MIT) and git (GPL-2.0) are builds from the Termux project. The lettering on the splash screen is Pinyon Script (SIL OFL 1.1). The extra screens and the layout of the settings come from TauriTavern (AGPL-3.0), the icons from Font Awesome Free (CC BY 4.0). Not connected with the SillyTavern team.</string>
 </resources>

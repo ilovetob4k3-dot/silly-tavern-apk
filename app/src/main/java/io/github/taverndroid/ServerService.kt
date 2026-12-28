@@ -132,21 +132,21 @@ class ServerService : Service() {
             if (Build.VERSION.SDK_INT < 26) return
             val nm = context.getSystemService(NotificationManager::class.java)
             nm.createNotificationChannel(
-                NotificationChannel(CHANNEL_SERVER, "酒馆后台", NotificationManager.IMPORTANCE_LOW).apply {
-                    description = "酒馆在后台运行时显示"
+                NotificationChannel(CHANNEL_SERVER, tr("Server", "酒馆后台"), NotificationManager.IMPORTANCE_LOW).apply {
+                    description = tr("Shown while SillyTavern runs in the background", "酒馆在后台运行时显示")
                     setShowBadge(false)
                 }
             )
             nm.createNotificationChannel(
-                NotificationChannel(CHANNEL_REPLIES, "新回复", NotificationManager.IMPORTANCE_HIGH).apply {
-                    description = "app 在后台时角色回复了"
+                NotificationChannel(CHANNEL_REPLIES, tr("New replies", "新回复"), NotificationManager.IMPORTANCE_HIGH).apply {
+                    description = tr("A character replied while the app was in the background", "app 在后台时角色回复了")
                     enableVibration(true)
                 }
             )
             OLD_CHANNELS.forEach { nm.deleteNotificationChannel(it) }
             nm.createNotificationChannel(
-                NotificationChannel(CHANNEL_FILES, "已保存的文件", NotificationManager.IMPORTANCE_LOW).apply {
-                    description = "导出和下载的文件已存到下载目录"
+                NotificationChannel(CHANNEL_FILES, tr("Saved files", "已保存的文件"), NotificationManager.IMPORTANCE_LOW).apply {
+                    description = tr("Exported and downloaded files", "导出和下载的文件已存到下载目录")
                 }
             )
         }
@@ -163,12 +163,12 @@ class ServerService : Service() {
             val prefs = Prefs(context)
             val text = when (state) {
                 is ServerController.State.Running ->
-                    if (prefs.lanAccess) "营业中 · 局域网 ${Network.lanUrls(prefs.port).firstOrNull() ?: state.url}"
-                    else "营业中"
+                    if (prefs.lanAccess) tr("Running · Wi-Fi ${Network.lanUrls(prefs.port).firstOrNull() ?: state.url}", "营业中 · 局域网 ${Network.lanUrls(prefs.port).firstOrNull() ?: state.url}")
+                    else tr("Running", "营业中")
                 is ServerController.State.Preparing -> state.message
-                ServerController.State.Starting -> "正在开门…"
-                is ServerController.State.Failed -> "已停止：${state.message}"
-                ServerController.State.Stopped -> "已停止"
+                ServerController.State.Starting -> tr("Starting…", "正在开门…")
+                is ServerController.State.Failed -> tr("Stopped: ${state.message}", "已停止：${state.message}")
+                ServerController.State.Stopped -> tr("Stopped", "已停止")
             }
             return NotificationCompat.Builder(context, CHANNEL_SERVER)
                 .setSmallIcon(Appearance.notificationSmallIcon(context))
@@ -179,7 +179,7 @@ class ServerService : Service() {
                 .setOngoing(true)
                 .setOnlyAlertOnce(true)
                 .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
-                .addAction(0, "退出", stop)
+                .addAction(0, tr("Quit", "退出"), stop)
                 .build()
         }
     }

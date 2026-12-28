@@ -100,7 +100,7 @@ object Fs {
                 }
                 if (name.isEmpty()) continue
                 val out = File(target, name)
-                require(out.canonicalPath.startsWith(base)) { "压缩包里有不安全的路径：${entry.name}" }
+                require(out.canonicalPath.startsWith(base)) { tr("The zip contains an unsafe path: ${entry.name}", "压缩包里有不安全的路径：${entry.name}") }
                 if (entry.isDirectory) {
                     out.mkdirs()
                 } else {

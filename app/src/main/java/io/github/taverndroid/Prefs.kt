@@ -40,6 +40,16 @@ class Prefs(context: Context) {
         get() = sp.getBoolean("hideNavigationBar", false)
         set(value) = sp.edit { putBoolean("hideNavigationBar", value) }
 
+    /** The extra screens in SillyTavern's page (assets/ui): App Settings, theme binding, editor, thinning. */
+    var extraScreens: Boolean
+        get() = sp.getBoolean("extraScreens", true)
+        set(value) = sp.edit { putBoolean("extraScreens", value) }
+
+    /** The SillyTavern theme's colours for the app's own screens, see [UiColors]. */
+    var themeColors: String?
+        get() = sp.getString("themeColors", null)
+        set(value) = sp.edit { putString("themeColors", value) }
+
     /** 用户点了「省电流畅」，等酒馆页面打开后去改那四项设置。 */
     var pendingPerfTweak: Boolean
         get() = sp.getBoolean("pendingPerfTweak", false)
