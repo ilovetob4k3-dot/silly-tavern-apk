@@ -8,6 +8,7 @@ import android.app.PendingIntent
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.content.res.Configuration
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Typeface
@@ -38,6 +39,7 @@ import android.webkit.URLUtil
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
@@ -100,6 +102,7 @@ class MainActivity : ComponentActivity() {
 
     private var loadedUrl: String? = null
     private var loadedRun = -1
+    private var loadedScreens = false
     private var pageShown = false
     private var resumed = false
     private var fileCallback: ValueCallback<Array<Uri>>? = null
@@ -181,7 +184,7 @@ class MainActivity : ComponentActivity() {
         if (result.resultCode == Activity.RESULT_OK && uri != null) {
             lifecycleScope.launch(Dispatchers.IO) {
                 fileSaver.writeTo(pending, uri)
-                withContext(Dispatchers.Main) { toast("已保存 ${pending.name}") }
+                withContext(Dispatchers.Main) { toast(tr("Saved ${pending.name}", "已保存 ${pending.name}")) }
             }
         } else {
             pending.file.delete()
@@ -235,7 +238,7 @@ class MainActivity : ComponentActivity() {
         loadedRun = -1
         pageShown = false
         webView.loadUrl("about:blank")
-        showOverlay("正在处理数据…", null)
+        showOverlay(tr("Working on your data…", "正在处理数据…"), null)
     }
 
     /** 用户点了「省电流畅」：页面已经打开就去改那四项设置，没打开就等页面就绪时再改。 */
@@ -247,10 +250,10 @@ class MainActivity : ComponentActivity() {
             val text = result?.trim('"') ?: ""
             if (text.startsWith("ok")) {
                 prefs.pendingPerfTweak = false
-                toast("已开启省电流畅：No Blur Effect、Reduced Motion、Streaming FPS 12、# Messages to Load 30")
+                toast(tr("Low-power preset applied: No Blur Effect, Reduced Motion, Streaming FPS 12, # Messages to Load 30", "已开启省电流畅：No Blur Effect、Reduced Motion、Streaming FPS 12、# Messages to Load 30"))
             } else if (text != "not-ready") {
                 prefs.pendingPerfTweak = false
-                toast("省电流畅没有改成功：$text")
+                toast(tr("The low-power preset could not be applied: $text", "省电流畅没有改成功：$text"))
             }
         }
     }
@@ -274,6 +277,11 @@ class MainActivity : ComponentActivity() {
         resumed = true
         applyWindowFlags()
         applySystemBars()
+        if (loadedUrl != null && loadedScreens != prefs.extraScreens) {
+            // switched on or off in the app's settings: the page has to load with or without them
+            loadedScreens = prefs.extraScreens
+            webView.reload()
+        }
         // 在 App 设置里改了缩放比例，回来时立刻生效
         if (pageShown) webView.evaluateJavascript("window.__jiuguanApplyScale && window.__jiuguanApplyScale()", null)
         applyPendingPerfTweak()
@@ -321,6 +329,13 @@ class MainActivity : ComponentActivity() {
         if (on == webDebuggingOn) return
         webDebuggingOn = on
         WebView.setWebContentsDebuggingEnabled(on)
+    }
+
+    private fun isNight() = resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        if (pageShown) webView.evaluateJavascript("window.__jiuguanNight && window.__jiuguanNight(${isNight()})", null)
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
@@ -534,28 +549,29 @@ class MainActivity : ComponentActivity() {
                     loadedRun = state.run
                     pageShown = false
                     perfTweakRunning = false
+                    loadedScreens = prefs.extraScreens
                     webView.loadUrl(state.url)
                 }
-                overlayStatus.text = "正在打开界面…"
+                overlayStatus.text = tr("Opening…", "正在打开界面…")
                 setButtons()
             }
             is ServerController.State.Preparing -> showOverlay(state.message, state.progress)
-            ServerController.State.Starting -> showOverlay("酒馆正在开门…", null)
+            ServerController.State.Starting -> showOverlay(tr("Starting SillyTavern…", "酒馆正在开门…"), null)
             is ServerController.State.Failed -> {
                 showOverlay(state.message, null, done = true)
                 setButtons(
-                    "重试" to { startServer(restart = true) },
-                    "日志" to { startActivity(Intent(this, LogActivity::class.java)) },
-                    "设置" to { openSettings() },
+                    tr("Try Again", "重试") to { startServer(restart = true) },
+                    tr("Logs", "日志") to { startActivity(Intent(this, LogActivity::class.java)) },
+                    tr("Settings", "设置") to { openSettings() },
                 )
             }
             ServerController.State.Stopped -> if (startPending) {
-                showOverlay("酒馆正在开门…", null)
+                showOverlay(tr("Starting SillyTavern…", "酒馆正在开门…"), null)
             } else {
-                showOverlay("酒馆已打烊。", null, done = true)
+                showOverlay(tr("SillyTavern is stopped.", "酒馆已打烊。"), null, done = true)
                 setButtons(
-                    "开门" to { startServer() },
-                    "设置" to { openSettings() },
+                    tr("Start", "开门") to { startServer() },
+                    tr("Settings", "设置") to { openSettings() },
                 )
             }
         }
@@ -746,11 +762,19 @@ class MainActivity : ComponentActivity() {
         try {
             startActivity(Intent(Intent.ACTION_VIEW, uri).addCategory(Intent.CATEGORY_BROWSABLE))
         } catch (_: ActivityNotFoundException) {
-            toast("没有能打开 $uri 的应用")
+            toast(tr("No app can open $uri", "没有能打开 $uri 的应用"))
         }
     }
 
     private inner class Client : WebViewClient() {
+        /** The extra screens' own files; everything else comes from SillyTavern. Runs off the main thread. */
+        override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
+            if (!isLocal(request.url)) return null
+            val (asset, type) = ScreenFiles.find(request.url.path) ?: return null
+            val file = runCatching { assets.open(asset) }.getOrNull() ?: return null
+            return WebResourceResponse(type, "utf-8", 200, "OK", mapOf("Cache-Control" to "no-store"), file)
+        }
+
         override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
             val uri = request.url
             return when {
@@ -808,7 +832,7 @@ class MainActivity : ComponentActivity() {
             if (params.mode == FileChooserParams.MODE_OPEN_MULTIPLE) {
                 intent.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
             }
-            val chooser = Intent.createChooser(intent, "选择文件")
+            val chooser = Intent.createChooser(intent, tr("Choose a file", "选择文件"))
             // 接受图片的地方（头像、背景、聊天里发图）多给一个「拍照」
             val wantsImage = mimes.isEmpty() || mimes.any { it == null || it.startsWith("image/") || it == "*/*" }
             if (wantsImage) cameraIntent()?.let { chooser.putExtra(Intent.EXTRA_INITIAL_INTENTS, arrayOf(it)) }
@@ -920,7 +944,7 @@ class MainActivity : ComponentActivity() {
     // ------------------------------------------------------------- downloads
 
     private fun downloadHttp(url: String, userAgent: String, name: String, mime: String?) {
-        toast("正在下载 $name…")
+        toast(tr("Downloading $name…", "正在下载 $name…"))
         lifecycleScope.launch(Dispatchers.IO) {
             try {
                 val connection = URL(url).openConnection() as HttpURLConnection
@@ -937,7 +961,7 @@ class MainActivity : ComponentActivity() {
                 val pending = fileSaver.adopt(temp, name, type)
                 withContext(Dispatchers.Main) { finishSave(pending) }
             } catch (e: Exception) {
-                withContext(Dispatchers.Main) { toast("下载失败：${e.message}") }
+                withContext(Dispatchers.Main) { toast(tr("Download failed: ${e.message}", "下载失败：${e.message}")) }
             }
         }
     }
@@ -949,10 +973,10 @@ class MainActivity : ComponentActivity() {
                 withContext(Dispatchers.Main) {
                     val uri = result.getOrNull()
                     if (uri != null) {
-                        toast("已保存到 下载/${FileSaver.FOLDER}/${pending.name}")
+                        toast(tr("Saved to Download/${FileSaver.FOLDER}/${pending.name}", "已保存到 下载/${FileSaver.FOLDER}/${pending.name}"))
                         notifySaved(pending, uri)
                     } else {
-                        toast("保存 ${pending.name} 失败：${result.exceptionOrNull()?.message}")
+                        toast(tr("Could not save ${pending.name}: ${result.exceptionOrNull()?.message}", "保存 ${pending.name} 失败：${result.exceptionOrNull()?.message}"))
                     }
                 }
             }
@@ -975,7 +999,7 @@ class MainActivity : ComponentActivity() {
         val n = NotificationCompat.Builder(this, ServerService.CHANNEL_FILES)
             .setSmallIcon(Appearance.notificationSmallIcon(this))
             .setContentTitle(pending.name)
-            .setContentText("已保存到 下载/${FileSaver.FOLDER}")
+            .setContentText(tr("Saved to Download/${FileSaver.FOLDER}", "已保存到 下载/${FileSaver.FOLDER}"))
             .setContentIntent(pi)
             .setAutoCancel(true)
             .build()
@@ -1009,6 +1033,36 @@ class MainActivity : ComponentActivity() {
 
         @JavascriptInterface
         fun openSettings() = runOnUiThread { this@MainActivity.openSettings() }
+
+        // ---- for the extra screens (assets/ui). Every frame of the page can call these, cards included,
+        // so nothing here reads or changes anything that matters: no passwords, backups or server options.
+
+        @JavascriptInterface
+        fun extraScreens(): Boolean = prefs.extraScreens
+
+        @JavascriptInterface
+        fun openLogs() = runOnUiThread { startActivity(Intent(this@MainActivity, LogActivity::class.java)) }
+
+        /** The phone's dark mode. The page can't tell by itself: it always sees this app's dark theme. */
+        @JavascriptInterface
+        fun nightMode(): Boolean = isNight()
+
+        @JavascriptInterface
+        fun isFullscreen(): Boolean = prefs.hideStatusBar && prefs.hideNavigationBar
+
+        @JavascriptInterface
+        fun setFullscreen(on: Boolean) {
+            prefs.hideStatusBar = on
+            prefs.hideNavigationBar = on
+            runOnUiThread { applySystemBars() }
+        }
+
+        /** The theme in use, for the app's own screens. Four `#rrggbb`; anything else gives the standard look. */
+        @JavascriptInterface
+        fun themeColors(background: String, text: String, accent: String, border: String) {
+            val colors = listOf(background, text, accent, border)
+            if (colors.all { it.length == 7 }) prefs.themeColors = colors.joinToString(" ")
+        }
 
         /**
          * Character Library's Settings › Info › Update inside this app: copies the newest cl-helper
@@ -1115,7 +1169,7 @@ class MainActivity : ComponentActivity() {
                     setContentText(TextUtils.ellipsize(text, android.text.TextPaint(), 2000f, TextUtils.TruncateAt.END))
                     setStyle(NotificationCompat.BigTextStyle().bigText(text))
                 } else {
-                    setContentText("回复了你")
+                    setContentText(tr("replied to you", "回复了你"))
                 }
             }
             .build()

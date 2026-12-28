@@ -1,0 +1,7 @@
+<!-- Font Awesome Free 6.7.2 "battery-full" by @fontawesome, https://fontawesome.com, CC BY 4.0 -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="20dp" android:height="20dp" android:viewportWidth="640" android:viewportHeight="640">
+    <group android:translateX="32" android:translateY="64">
+        <path android:fillColor="#FFFFFFFF" android:pathData="M464 160c8.8 0 16 7.2 16 16l0 160c0 8.8-7.2 16-16 16L80 352c-8.8 0-16-7.2-16-16l0-160c0-8.8 7.2-16 16-16l384 0zM80 96C35.8 96 0 131.8 0 176L0 336c0 44.2 35.8 80 80 80l384 0c44.2 0 80-35.8 80-80l0-16c17.7 0 32-14.3 32-32l0-64c0-17.7-14.3-32-32-32l0-16c0-44.2-35.8-80-80-80L80 96zm368 96L96 192l0 128 352 0 0-128z" />
+    </group>
+</vector>

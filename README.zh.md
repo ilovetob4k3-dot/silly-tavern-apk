@@ -31,7 +31,7 @@
 
    第一次会弹存储权限，点「允许」。跑完手机的「下载」文件夹里会多一个 `酒馆数据包-日期.zip`。
 2. 装好酒馆，打开一次，等它进到 SillyTavern 界面。
-3. ☰ → 酒馆 App 设置 → 数据 → 导入数据包（zip）→ 选刚才那个 zip。app 会先自动备份现有数据，再导入，然后重启酒馆。
+3. ☰ → 酒馆 App 设置 → Phone & Server Settings → 数据 → 导入 zip→ 选刚才那个 zip。app 会先自动备份现有数据，再导入，然后重启酒馆。
 
 导出脚本是本仓库的配套工具，源码就是 [`tools/termux-export.sh`](tools/termux-export.sh)。它会读取文件字节来压缩和校验，但不会解析、打印或上传内容。
 数据包里有你的 API key，不要发给别人或传到网上。脚本的更多用法、数据包格式、导入时具体做了什么，见 [导入数据（详细说明）](#导入数据详细说明)。
@@ -57,7 +57,7 @@
 - 按返回键：先关掉酒馆里打开的面板 / 弹窗；没有可关的就把 app 退到后台（不会停止）。
 - App 设置在哪：酒馆左下角 ☰ 菜单 → 酒馆 App 设置；或者长按桌面图标 → App 设置。
 
-酒馆只在手机本机 `127.0.0.1` 上监听，默认不对局域网开放（App 设置 → 高级 里可以手动打开）。手机上的其他 app 也能连到 `127.0.0.1`，所以酒馆总要登录：这个 app 自己会自动登录；用手机的 Chrome 等别的浏览器打开 `http://127.0.0.1:8800` 时，浏览器会要你输入用户名和密码，在 App 设置 → 高级 里能看到（带复制按钮）。
+酒馆只在手机本机 `127.0.0.1` 上监听，默认不对局域网开放（App 设置 → 系统 → 局域网和登录 里可以手动打开）。手机上的其他 app 也能连到 `127.0.0.1`，所以酒馆总要登录：这个 app 自己会自动登录；用手机的 Chrome 等别的浏览器打开 `http://127.0.0.1:8800` 时，浏览器会要你输入用户名和密码，在 App 设置 → 系统 → 局域网和登录 里能看到（带复制按钮）。
 
 ---
 
@@ -151,7 +151,7 @@ zip -r ~/storage/downloads/酒馆数据包.zip data config.yaml plugins public/s
 
 ### 在 app 里导入
 
-☰ → 酒馆 App 设置 → 数据 → 导入数据包（zip）→ 选 zip → 开始导入。app 会依次：
+☰ → 酒馆 App 设置 → Phone & Server Settings → 数据 → 导入 zip→ 选 zip → 开始导入。app 会依次：
 
 1. 把 app 里现有的数据先备份到 `下载/酒馆/自动备份/导入前-日期.zip`（自动备份只留最近 3 个）。备份失败就不会继续导入。
 2. 暂停酒馆。
@@ -166,7 +166,7 @@ zip -r ~/storage/downloads/酒馆数据包.zip data config.yaml plugins public/s
 
 ## 导出数据
 
-☰ → 酒馆 App 设置 → 数据 → 一键导出全部数据。生成 `下载/酒馆/酒馆数据-日期.zip`，格式跟上面的数据包一样（`data/`、`config.yaml`、`plugins/`、`extensions/`），以后可以直接再导入。
+☰ → 酒馆 App 设置 → Phone & Server Settings → 数据 → 一键导出。生成 `下载/酒馆/酒馆数据-日期.zip`，格式跟上面的数据包一样（`data/`、`config.yaml`、`plugins/`、`extensions/`），以后可以直接再导入。
 
 聊天里导出的单个聊天记录、角色卡等文件，都保存到 `下载/酒馆/`，保存后有通知，点一下就能打开。
 
@@ -220,7 +220,7 @@ app 另外默认开着硬件加速，并让 WebView 提前栅格化屏幕外的�
 
 - 前端扩展（用 git 装的第三方扩展）：直接在酒馆的「扩展 → 安装扩展」里填 git 地址安装，app 自带 git。需要能连上 GitHub（开 VPN）。
   - 只给当前用户装的在 `data/<用户>/extensions/`，给所有用户装的在共享的 `extensions/`。
-- 服务端插件（server plugins）：默认强制开启（App 设置 → 高级 里可以关）。放在共享的 `plugins/` 目录，从数据包导入即可；酒馆启动时会照常尝试用 git 自动更新插件。
+- 服务端插件（server plugins）：默认强制开启（App 设置 → 系统 → 服务器 里可以关）。放在共享的 `plugins/` 目录，从数据包导入即可；酒馆启动时会照常尝试用 git 自动更新插件。
 - 插件和扩展都放在程序目录之外，升级 SillyTavern 不会把它们冲掉。
 - 没有额外打包 Python / uvx 之类的环境。插件如果自带编译过的原生模块（`.node` 文件），可能需要在 app 里重新安装。
 
@@ -265,7 +265,7 @@ App 设置 → 后台运行 第一行会显示当前是否已经「不限制」�
 - 酒馆日志：☰ → 酒馆 App 设置 → 查看日志（也可以长按桌面图标 → 酒馆日志）。这里是 SillyTavern 服务器的实时输出，以及 app 内升级、导入时的过程。上方「分享日志文件」可以把完整日志发给别人（日志里不会有 API key，但可能有聊天片段，分享前看一眼）。
   - 完整日志文件在 app 私有目录 `files/st/logs/server.log`，上一次运行的在 `server.previous.log`。
 - 打不开 / 一直转圈：启动失败时开屏会换成出错说明和「重试」「日志」「设置」按钮，下面滚动显示启动日志。
-  - 提示端口被占用：app 用的是 8800 端口（Termux 里的 SillyTavern 默认是 8000，一般不冲突）。如果别的程序占了 8800，关掉它或在 App 设置 → 高级 换个端口。
+  - 提示端口被占用：app 用的是 8800 端口（Termux 里的 SillyTavern 默认是 8000，一般不冲突）。如果别的程序占了 8800，关掉它或在 App 设置 → 系统 → 服务器 换个端口。
   - 提示「被系统结束，多半是手机内存不够了」：关掉一些后台 app，或在 高级 里调大 Node.js 内存上限。
 - 界面显示异常：App 设置 → 高级 → 清除前端编译缓存。
 - 程序文件坏了：App 设置 → SillyTavern 本体 → 修复程序文件（不动数据）。
@@ -319,6 +319,12 @@ keyPassword=跟上面一样的密码
 
 ---
 
+## 额外界面
+
+App 在 SillyTavern 里加了 App 设置页、按角色或聊天绑定主题、全屏输入框、聊天和菜单瘦身，大多来自
+[TauriTavern](https://github.com/Darkatse/TauriTavern)。手机和服务器选项在 ☰ → 酒馆 App 设置 → Phone & Server Settings 里；
+不想要额外界面，可以在那里的「显示 → 额外界面」关掉。说明见 [docs/EXTRA_SCREENS.md](docs/EXTRA_SCREENS.md)。
+
 ## CL 版（Character Library）
 
 本分支给 Character Library（CL）扩展加了一个内置浏览器桥。CL 版：
@@ -327,9 +333,9 @@ keyPassword=跟上面一样的密码
 - 复用 `runtime/official-release.txt` 里锁定的正式版的运行环境（Node.js、git、npm、Termux 库）。这个文件按 SHA-256 锁定了每个版本的 APK 和 `…-corresponding-source.zip`；`tools/fetch_official.sh` 拒绝没锁定的版本，也拒绝哈希对不上的下载；
 - 带的是 `runtime/st-release.txt` 锁定的 SillyTavern（版本号和提交哈希都锁定：上游把标签指到别处时会拒绝构建），加上本仓库 `patches/` 里的改动，由 `tools/stage_st_bundle.sh` 构建。本机构建和 GitHub 构建用同一个锁定，所以两边带的 SillyTavern 一样。App 不会把更旧的自带 SillyTavern 解压到更新的已安装版本上面（会保留已安装的，并在日志里说明；「恢复到安装包自带版本」仍可强制换回）。
 
-网页调试：CL 的浏览器桥（App 设置 → 高级 → CL browser）要用 WebView 的调试接口，而安卓一打开就是整个 app 的所有页面。所以只在 cl-helper 用浏览器桥的时候打开（从它的第一个请求起，到隐藏页面都关掉、再过 30 秒；隐藏页面 10 分钟没被用过也不再算），用完就关；你自己打开「网页调试」的情况除外。
+网页调试：CL 的浏览器桥（App 设置 → Character Library → CL browser）要用 WebView 的调试接口，而安卓一打开就是整个 app 的所有页面。所以只在 cl-helper 用浏览器桥的时候打开（从它的第一个请求起，到隐藏页面都关掉、再过 30 秒；隐藏页面 10 分钟没被用过也不再算），用完就关；你自己打开「网页调试」的情况除外。
 
-cl-helper：App 设置 → 高级 → Install cl-helper，会把已安装的 Character Library 自带的服务端插件（`extras/cl-helper/` 文件夹）复制进酒馆的插件文件夹，打开服务端插件，然后重启酒馆。要先装好 Character Library；以后在 Character Library 的 Settings > Info 里用 Update 更新。
+cl-helper：App 设置 → Character Library → 安装，会把已安装的 Character Library 自带的服务端插件（`extras/cl-helper/` 文件夹）复制进酒馆的插件文件夹，打开服务端插件，然后重启酒馆。要先装好 Character Library；以后在 Character Library 的 Settings > Info 里用 Update 更新。
 
 本机构建：先 `tools/stage_official_runtime.sh`，再 `tools/stage_st_bundle.sh`，然后按上面的方法跑 Gradle。
 在 GitHub 上构建：在仓库里添加 `KEYSTORE_B64` 和 `KEYSTORE_PASSWORD` 两个 secrets，然后 Actions → Build CL APK → Run workflow，会发布一个带签名 APK 的 Release。
@@ -345,7 +351,7 @@ CL 版 APK 的对应源码：本仓库在构建时的那个提交（app 代码�
 - [ ] 装好以后能打开
   安装 APK → 点图标。看到开屏（星球图案 + 花体「Silly Tavern」+ 细进度条），第一次一两分钟后进入 SillyTavern 1.19.0 界面。
 - [ ] 导入数据后，聊天记录和角色都在
-  ☰ → 酒馆 App 设置 → 导入数据包 → 选 Termux 打的 zip。完成后：角色列表里是你原来的角色；打开一个角色，聊天记录完整；世界书、预设在；API 连接里的 key 不用重新填（直接能连上）。下载/酒馆/自动备份/ 里多了一个「导入前-…」的 zip。
+  ☰ → 酒馆 App 设置 → Phone & Server Settings → 数据 → 导入 zip → 选 Termux 打的 zip。完成后：角色列表里是你原来的角色；打开一个角色，聊天记录完整；世界书、预设在；API 连接里的 key 不用重新填（直接能连上）。下载/酒馆/自动备份/ 里多了一个「导入前-…」的 zip。
 - [ ] 息屏 10 分钟后，回复还能出来
   先做完上面 [vivo 开关](#vivo--originos-要开的开关) 的 1、2 两项。发一条消息让角色开始回复 → 立刻锁屏 → 等 10 分钟 → 解锁：回复完整写完了（中间应该还收到了「新回复」通知）。再发一条，能正常回复。
 - [ ] 切到别的 app 再回来

@@ -114,7 +114,7 @@ object ServerController {
         val prefs = Prefs(context)
         pidFile = paths.pidFile
         try {
-            _state.value = State.Preparing("正在检查 SillyTavern 文件…", null)
+            _state.value = State.Preparing(tr("Checking SillyTavern's files…", "正在检查 SillyTavern 文件…"), null)
             Installer(context, paths).ensureInstalled { message, fraction ->
                 _state.value = State.Preparing(message, fraction)
             }
@@ -125,8 +125,8 @@ object ServerController {
             if (killStale(paths)) delay(800)
             if (!portAvailable(port, lan)) {
                 _state.value = State.Failed(
-                    "端口 $port 被别的程序占用了（比如 Termux 里还开着 SillyTavern）。" +
-                        "请先关掉它，或者在 App 设置 → 高级 里换一个端口。"
+                    tr("Another program is using port $port (SillyTavern in Termux, for example). Close it, or choose another port in the app's settings under System → Server.",
+                        "端口 $port 被别的程序占用了（比如 Termux 里还开着 SillyTavern）。请先关掉它，或者在 App 设置 → 系统 → 服务器 里换一个端口。")
                 )
                 return
             }
@@ -136,7 +136,7 @@ object ServerController {
                 _state.value = State.Starting
                 rotateLog(paths)
                 // 不清空：导入、升级的过程和上次崩溃的输出都留着，只加一条分隔线
-                log.add("———— 酒馆启动 ${java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.US).format(java.util.Date())} ————")
+                log.add("———— ${tr("SillyTavern starts", "酒馆启动")} ${java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.US).format(java.util.Date())} ————")
                 val startedAt = System.currentTimeMillis()
                 // 准备阶段（解压等）用户已经要求停止的话，就不要再启动了
                 if (stopRequested) {
@@ -172,11 +172,11 @@ object ServerController {
                 val now = System.currentTimeMillis()
                 crashes.addLast(now)
                 while (crashes.isNotEmpty() && now - crashes.first() > 10 * 60_000) crashes.removeFirst()
-                val reason = if (code == 137) "被系统结束，多半是手机内存不够了"
-                else "退出码 $code"
+                val reason = if (code == 137) tr("ended by the system, most likely because the phone ran out of memory", "被系统结束，多半是手机内存不够了")
+                else tr("exit code $code", "退出码 $code")
                 if (now - startedAt >= 20_000 && crashes.size <= 3) {
-                    log.add("[酒馆] SillyTavern 停止了（$reason），正在重启…")
-                    _state.value = State.Preparing("SillyTavern 停止了（$reason），正在重启…", null)
+                    log.add(tr("[app] SillyTavern stopped ($reason), restarting…", "[酒馆] SillyTavern 停止了（$reason），正在重启…"))
+                    _state.value = State.Preparing(tr("SillyTavern stopped ($reason), restarting…", "SillyTavern 停止了（$reason），正在重启…"), null)
                     delay(1500)
                     if (stopRequested) {
                         _state.value = State.Stopped
@@ -184,7 +184,7 @@ object ServerController {
                     }
                     continue
                 }
-                _state.value = State.Failed("SillyTavern 意外停止了（$reason）。详细原因请看日志。")
+                _state.value = State.Failed(tr("SillyTavern stopped unexpectedly ($reason). The log says more.", "SillyTavern 意外停止了（$reason）。详细原因请看日志。"))
                 return
             }
         } catch (e: CancellationException) {
@@ -193,7 +193,7 @@ object ServerController {
             throw e
         } catch (t: Throwable) {
             Log.e(TAG, "server failed", t)
-            log.add("[酒馆] ${t.javaClass.simpleName}: ${t.message}")
+            log.add("[app] ${t.javaClass.simpleName}: ${t.message}")
             process?.destroy()
             process = null
             _state.value = State.Failed(t.message ?: t.javaClass.simpleName)
@@ -289,7 +289,7 @@ object ServerController {
         if (pid == null) return false
         val cmdline = runCatching { File("/proc/$pid/cmdline").readText() }.getOrNull()
         if (cmdline == null || !cmdline.contains("server.js")) return false
-        log.add("[酒馆] 清理上次残留的服务器进程 $pid")
+        log.add(tr("[app] Ending a server left over from last time ($pid)", "[酒馆] 清理上次残留的服务器进程 $pid"))
         return runCatching { Os.kill(pid, OsConstants.SIGKILL) }.isSuccess
     }
 

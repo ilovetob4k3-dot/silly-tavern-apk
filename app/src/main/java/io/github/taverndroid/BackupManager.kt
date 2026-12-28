@@ -65,7 +65,7 @@ class BackupManager(private val context: Context) {
         }
         val resolver = context.contentResolver
         val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
-            ?: error("无法在下载目录里创建文件")
+            ?: error(tr("Could not create a file in Download", "无法在下载目录里创建文件"))
         try {
             resolver.openOutputStream(uri)!!.use { backup(it, progress) }
         } catch (t: Throwable) {
@@ -76,7 +76,7 @@ class BackupManager(private val context: Context) {
         values.put(MediaStore.Downloads.IS_PENDING, 0)
         resolver.update(uri, values, null, null)
         if (auto) pruneAutoBackups(relative)
-        return "下载/$folder/$name"
+        return tr("Download/$folder/$name", "下载/$folder/$name")
     }
 
     /** 自动备份只留最近几个（只会看到、也只会删本 app 自己建的文件）。 */
@@ -107,7 +107,7 @@ class BackupManager(private val context: Context) {
      * 免得新旧两份 git 仓库文件混在一起）；zip 里没有的文件和扩展都保留。
      */
     fun restore(source: Uri, progress: (String) -> Unit): RestoreResult {
-        progress("正在检查压缩包…")
+        progress(tr("Checking the zip…", "正在检查压缩包…"))
         val layout = detectLayout(source)
         var count = 0
         var failed = 0
@@ -122,7 +122,7 @@ class BackupManager(private val context: Context) {
                     val target = mapEntry(normalize(entry.name), layout) ?: continue
                     val canonical = target.canonicalPath
                     require(canonical == config || allowedRoots.any { canonical == it || canonical.startsWith(it + File.separator) }) {
-                        "压缩包里有不安全的路径：${entry.name}"
+                        tr("The zip contains an unsafe path: ${entry.name}", "压缩包里有不安全的路径：${entry.name}")
                     }
                     // 第一次碰到某个扩展/插件文件夹时，先把 app 里的旧版本整个删掉（导入前已经备份过）
                     extensionFolder(target)?.let { folder ->
@@ -147,9 +147,9 @@ class BackupManager(private val context: Context) {
                     }.isSuccess
                     if (ok) count++ else {
                         failed++
-                        ServerController.log.add("[导入] 这个文件没能写入：${entry.name}")
+                        ServerController.log.add(tr("[import] Could not write ${entry.name}", "[导入] 这个文件没能写入：${entry.name}"))
                     }
-                    if ((count + failed) % 50 == 0) progress("已导入 $count 个文件…")
+                    if ((count + failed) % 50 == 0) progress(tr("$count files imported…", "已导入 $count 个文件…"))
                 }
             }
         }
@@ -221,7 +221,7 @@ class BackupManager(private val context: Context) {
         pick(userPrefixes)?.let { return Layout.USER_FOLDERS to it }
         // SillyTavern 界面里「下载备份」得到的：用户文件夹里的内容直接在最外层
         settingsPrefixes.firstOrNull { it in contentPrefixes }?.let { return Layout.USER_CONTENT to it }
-        throw IllegalArgumentException("这个 zip 看起来不是酒馆 / SillyTavern 的数据包。请按 README 里的格式准备。")
+        throw IllegalArgumentException(tr("This zip doesn't look like SillyTavern data. The README describes the format.", "这个 zip 看起来不是酒馆 / SillyTavern 的数据包。请按 README 里的格式准备。"))
     }
 
     private fun mapEntry(name: String, layout: Pair<Layout, String>): File? {
@@ -258,7 +258,7 @@ class BackupManager(private val context: Context) {
                 zip.closeEntry()
             } else {
                 addFile(zip, file, "$prefix/$rel")
-                if (++count % 50 == 0) progress("已打包 $prefix 里的 $count 个文件…")
+                if (++count % 50 == 0) progress(tr("$count files from $prefix packed…", "已打包 $prefix 里的 $count 个文件…"))
             }
         }
     }

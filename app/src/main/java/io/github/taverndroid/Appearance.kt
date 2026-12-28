@@ -54,13 +54,13 @@ object Appearance {
         file.parentFile?.mkdirs()
         val tmp = File(file.path + ".tmp")
         try {
-            tmp.outputStream().use { if (!bitmap.compress(Bitmap.CompressFormat.JPEG, 92, it)) error("图片没能保存") }
+            tmp.outputStream().use { if (!bitmap.compress(Bitmap.CompressFormat.JPEG, 92, it)) error(tr("The picture could not be saved", "图片没能保存")) }
         } finally {
             bitmap.recycle()
         }
         if (!tmp.renameTo(file)) {
             file.delete()
-            if (!tmp.renameTo(file)) error("图片没能保存")
+            if (!tmp.renameTo(file)) error(tr("The picture could not be saved", "图片没能保存"))
         }
     }
 
@@ -127,10 +127,10 @@ object Appearance {
     private fun writePng(bitmap: Bitmap, file: File) {
         file.parentFile?.mkdirs()
         val tmp = File(file.path + ".tmp")
-        tmp.outputStream().use { if (!bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)) error("图标没能保存") }
+        tmp.outputStream().use { if (!bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)) error(tr("The icon could not be saved", "图标没能保存")) }
         if (!tmp.renameTo(file)) {
             file.delete()
-            if (!tmp.renameTo(file)) error("图标没能保存")
+            if (!tmp.renameTo(file)) error(tr("The icon could not be saved", "图标没能保存"))
         }
     }
 

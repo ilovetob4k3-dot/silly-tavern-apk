@@ -53,7 +53,7 @@ class Installer(private val context: Context, private val paths: StPaths) {
 
         val bundled = bundledVersion()
         if (needsBundle(bundled)) extractBundle(bundled, progress)
-        progress.update("正在准备运行环境…", null)
+        progress.update(tr("Preparing…", "正在准备运行环境…"), null)
         installRuntime()
         installNpm(progress)
         seedCache()
@@ -66,8 +66,10 @@ class Installer(private val context: Context, private val paths: StPaths) {
         val marker = marker()
         if (keepsNewerInstalled(hasServer, marker, bundled)) {
             ServerController.log.add(
-                "[酒馆] 保留已安装的 SillyTavern ${marker?.second}：这个 APK 自带的 $bundled 更旧，不覆盖（SillyTavern 不支持降级）。" +
-                    "要换回 APK 自带的版本，用 App 设置里的「恢复到安装包自带版本」。"
+                tr("[app] Keeping SillyTavern ${marker?.second}: the $bundled in this APK is older, and SillyTavern can't go back a version. " +
+                    "To use the one in the APK, tap Restore Bundled Version in the app's settings.",
+                    "[酒馆] 保留已安装的 SillyTavern ${marker?.second}：这个 APK 自带的 $bundled 更旧，不覆盖（SillyTavern 不支持降级）。" +
+                        "要换回 APK 自带的版本，用 App 设置里的「恢复到安装包自带版本」。")
             )
         }
         return needsBundle(hasServer, marker, bundled)
@@ -115,7 +117,7 @@ class Installer(private val context: Context, private val paths: StPaths) {
                 val percent = (counting.count * 100 / total).toInt()
                 if (percent != lastReport) {
                     lastReport = percent
-                    progress.update("正在解压 SillyTavern $label… $percent%", percent / 100f)
+                    progress.update(tr("Unpacking SillyTavern $label… $percent%", "正在解压 SillyTavern $label… $percent%"), percent / 100f)
                 }
             }
         }
@@ -134,7 +136,7 @@ class Installer(private val context: Context, private val paths: StPaths) {
         if (!newApp.renameTo(paths.app)) {
             // 放不进去就把原来的程序放回去
             if (!paths.app.exists()) paths.appOld.renameTo(paths.app)
-            error("无法把 SillyTavern 放到位")
+            error(tr("Could not put SillyTavern in place", "无法把 SillyTavern 放到位"))
         }
         Fs.deleteTree(paths.appOld)
     }
@@ -197,7 +199,7 @@ class Installer(private val context: Context, private val paths: StPaths) {
         }.getOrNull() ?: return
         val installed = paths.npmVersion.takeIf { it.exists() }?.readText()?.trim()
         if (installed == bundled && File(paths.npm, "bin/npm-cli.js").exists()) return
-        progress.update("正在准备 npm…", null)
+        progress.update(tr("Preparing npm…", "正在准备 npm…"), null)
         Fs.deleteTree(paths.npm)
         paths.npm.mkdirs()
         context.assets.open("npm.zip").use { Fs.unzip(it, paths.npm, stripFirst = false) }

@@ -6,6 +6,7 @@
     if (window.__taverndroid || !window.TavernDroidNative) return;
     window.__taverndroid = true;
     const native = window.TavernDroidNative;
+    const chinese = /^zh\b/i.test(navigator.language || ''); // the phone's language
 
     // ---------------------------------------------------------------- downloads
     // SillyTavern exports files by clicking <a download href="blob:..."> and
@@ -65,7 +66,7 @@
         } catch (error) {
             console.error('[TavernDroid] download failed', error);
             if (id) native.saveAbort(id);
-            native.toast(`下载失败：${error.message || error}`);
+            native.toast(`${chinese ? '下载失败：' : 'Download failed: '}${error.message || error}`);
         }
     }
 
@@ -165,6 +166,52 @@
         };
         if (!add()) document.addEventListener('DOMContentLoaded', add, { once: true });
     })();
+
+    // --------------------------------------------------------- extra screens
+    // App Settings, theme binding, the full-screen editor and thinning (assets/ui, served by the app at
+    // /jiuguan-ui/). Only on SillyTavern's own page, and not when they are turned off in the app's settings.
+    const extraScreens = window === window.top && ['/', '/index.html'].includes(location.pathname) && !!native.extraScreens?.();
+    if (extraScreens) {
+        // Two switches change what the very first paint looks like, so they can't wait for the modules.
+        // Same key and defaults as assets/ui/core.js.
+        let device = {};
+        try {
+            device = JSON.parse(localStorage.getItem('jiuguan:screens') || '{}') || {};
+        } catch {
+            // the defaults apply
+        }
+        const steps = [
+            () => {
+                const root = document.documentElement;
+                if (!root) return false;
+                root.classList.toggle('jg-chat-thin', device.chatThinning !== false);
+                root.classList.toggle('tt-oled-background', device.oled === true);
+                return true;
+            },
+            () => {
+                // <body> has started, so <head> is complete: after SillyTavern's styles, before the theme's own
+                if (!document.body) return false;
+                const style = document.createElement('link');
+                style.rel = 'stylesheet';
+                style.href = '/jiuguan-ui/ui.css';
+                const script = document.createElement('script');
+                script.type = 'module';
+                script.src = '/jiuguan-ui/main.js';
+                document.head.append(style, script);
+                return true;
+            },
+        ];
+        const advance = () => {
+            while (steps.length && steps[0]()) steps.shift();
+            return !steps.length;
+        };
+        if (!advance()) {
+            const watcher = new MutationObserver(() => {
+                if (advance()) watcher.disconnect();
+            });
+            watcher.observe(document, { childList: true, subtree: true });
+        }
+    }
 
     // ------------------------------------------------------------ page focus
     // In a desktop browser a hidden tab reports document.hasFocus() === false. Android WebView keeps
@@ -402,7 +449,8 @@
         return true;
     }
 
-    // 左下角「☰」菜单里加一项「酒馆 App 设置」（不往顶栏塞图标，免得挤）。
+    // 左下角「☰」菜单里加一项「App Settings」（手机是中文时叫「酒馆 App 设置」；不往顶栏塞图标，免得挤）。
+    // 有额外界面时打开页面里的设置，再从那里进安卓的设置页；关掉了额外界面就直接进安卓的设置页。
     function addAppButton() {
         const menu = document.querySelector('#options .options-content');
         if (!menu || document.getElementById('option_jiuguan_app')) return;
@@ -411,11 +459,12 @@
         const icon = document.createElement('i');
         icon.className = 'fa-lg fa-solid fa-mobile-screen-button';
         const label = document.createElement('span');
-        label.textContent = '酒馆 App 设置';
+        label.textContent = chinese ? '酒馆 App 设置' : 'App Settings';
         item.append(icon, label);
         item.addEventListener('click', () => {
             document.getElementById('options_button')?.click(); // 让 SillyTavern 自己把菜单收起来
-            native.openSettings();
+            if (window.__jiuguanOpenSettings) window.__jiuguanOpenSettings();
+            else native.openSettings();
         });
         menu.prepend(item);
     }

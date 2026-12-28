@@ -68,7 +68,7 @@ object StUpdater {
                 if (Fs.compareVersions(release.version, installed) > 0) State.Available(installed, release)
                 else State.UpToDate(installed, release.version)
             } catch (e: Exception) {
-                State.Failed("检查更新失败：${e.message ?: e.javaClass.simpleName}。请确认能连上 GitHub（可以开 VPN）。")
+                State.Failed(tr("Could not check for updates: ${e.message ?: e.javaClass.simpleName}. Make sure the phone can reach GitHub.", "检查更新失败：${e.message ?: e.javaClass.simpleName}。请确认能连上 GitHub（可以开 VPN）。"))
             }
         }
     }
@@ -96,7 +96,7 @@ object StUpdater {
         val json = JSONObject(httpGetText("https://api.github.com/repos/$REPO/releases/latest"))
         val tag = json.getString("tag_name")
         val version = tag.removePrefix("v")
-        require(Fs.compareVersions(version, MIN_VERSION) >= 0) { "最新版 $version 比 $MIN_VERSION 还旧，不升级" }
+        require(Fs.compareVersions(version, MIN_VERSION) >= 0) { tr("The newest version, $version, is older than $MIN_VERSION", "最新版 $version 比 $MIN_VERSION 还旧，不升级") }
         return Release(
             version = version,
             tag = tag,
@@ -134,40 +134,40 @@ object StUpdater {
             _state.value = State.Working(message, progress)
         }
         try {
-            log.add("[升级] 准备升级到 SillyTavern ${release.version}")
+            log.add(tr("[update] Updating to SillyTavern ${release.version}", "[升级] 准备升级到 SillyTavern ${release.version}"))
 
-            step("正在备份数据（升级前自动备份）…")
-            val backup = BackupManager(context).backupToDownloads("升级前", auto = true) { step("正在备份数据：$it") }
-            log.add("[升级] 已备份到 $backup")
+            step(tr("Saving your data before the update…", "正在备份数据（升级前自动备份）…"))
+            val backup = BackupManager(context).backupToDownloads(tr("before update", "升级前"), auto = true) { step(tr("Saving your data: $it", "正在备份数据：$it")) }
+            log.add(tr("[update] Saved to $backup", "[升级] 已备份到 $backup"))
 
-            step("正在下载 SillyTavern ${release.version}…")
+            step(tr("Downloading SillyTavern ${release.version}…", "正在下载 SillyTavern ${release.version}…"))
             paths.upgrade.mkdirs()
             val zip = File(paths.upgrade, "st-${release.version}.zip")
             download("https://github.com/$REPO/archive/refs/tags/${release.tag}.zip", zip) { done, total ->
                 val mb = "%.1f".format(done / 1048576.0)
-                if (total > 0) step("正在下载 SillyTavern ${release.version}… $mb MB", done.toFloat() / total)
-                else step("正在下载 SillyTavern ${release.version}… $mb MB")
+                if (total > 0) step(tr("Downloading SillyTavern ${release.version}… $mb MB", "正在下载 SillyTavern ${release.version}… $mb MB"), done.toFloat() / total)
+                else step(tr("Downloading SillyTavern ${release.version}… $mb MB", "正在下载 SillyTavern ${release.version}… $mb MB"))
             }
 
-            step("正在解压…")
+            step(tr("Unpacking…", "正在解压…"))
             Fs.deleteTree(paths.appNew)
             paths.appNew.mkdirs()
             zip.inputStream().use { Fs.unzip(it, paths.appNew, stripFirst = true) }
             zip.delete()
-            check(File(paths.appNew, "server.js").exists()) { "下载的压缩包里没有 server.js" }
+            check(File(paths.appNew, "server.js").exists()) { tr("The download has no server.js", "下载的压缩包里没有 server.js") }
             // 这两个目录由 app 换成指向共享目录的链接，源码包里自带的空目录先去掉
             Fs.deleteTree(File(paths.appNew, "public/scripts/extensions/third-party"))
             File(paths.appNew, "plugins").listFiles()?.forEach { if (it.isDirectory) Fs.deleteTree(it) }
 
-            step("正在安装依赖（npm，可能要几分钟）…")
+            step(tr("Installing packages (npm, can take minutes)…", "正在安装依赖（npm，可能要几分钟）…"))
             runNpm(context, paths, paths.appNew)
             currentCoroutineContext().ensureActive()
 
-            step("正在切换到新版本…")
+            step(tr("Switching to the new version…", "正在切换到新版本…"))
             ServerController.stop()
             installer.swapIn(paths.appNew)
             installer.writeUpgradeMarker(release.version)
-            log.add("[升级] 已切换到 SillyTavern ${release.version}，正在启动")
+            log.add(tr("[update] Switched to SillyTavern ${release.version}, starting", "[升级] 已切换到 SillyTavern ${release.version}，正在启动"))
             ServerController.start(context)
             _state.value = State.Done(release.version, backup)
         } catch (e: CancellationException) {
@@ -176,10 +176,10 @@ object StUpdater {
             throw e
         } catch (e: Throwable) {
             Log.e(TAG, "upgrade failed", e)
-            log.add("[升级] 失败：${e.message ?: e.javaClass.simpleName}")
+            log.add(tr("[update] Failed: ${e.message ?: e.javaClass.simpleName}", "[升级] 失败：${e.message ?: e.javaClass.simpleName}"))
             runCatching { Fs.deleteTree(paths.appNew) }
             _state.value = State.Failed(
-                "升级没有完成：${e.message ?: e.javaClass.simpleName}\n现在用的还是原来的版本，数据没有变化。详细过程在日志里。"
+                tr("The update did not finish: ${e.message ?: e.javaClass.simpleName}\nYou still have the version from before, and your data is unchanged. The log says more.", "升级没有完成：${e.message ?: e.javaClass.simpleName}\n现在用的还是原来的版本，数据没有变化。详细过程在日志里。")
             )
             // 万一停在了替换途中，保证服务器重新跑起来
             if (!ServerController.isActive) ServerController.start(context)
@@ -189,7 +189,7 @@ object StUpdater {
     private suspend fun download(url: String, target: File, progress: (Long, Long) -> Unit) {
         val connection = open(url)
         try {
-            if (connection.responseCode !in 200..299) throw IOException("下载失败 HTTP ${connection.responseCode}")
+            if (connection.responseCode !in 200..299) throw IOException(tr("Download failed, HTTP ${connection.responseCode}", "下载失败 HTTP ${connection.responseCode}"))
             val total = connection.contentLengthLong
             var done = 0L
             var lastReport = 0L
@@ -209,7 +209,7 @@ object StUpdater {
                     }
                 }
             }
-            if (total > 0 && done != total) throw IOException("下载不完整（$done / $total 字节）")
+            if (total > 0 && done != total) throw IOException(tr("Incomplete download ($done of $total bytes)", "下载不完整（$done / $total 字节）"))
         } finally {
             connection.disconnect()
         }
@@ -218,7 +218,7 @@ object StUpdater {
     /** 用 app 自带的 Node.js + npm 在 [dir] 里装生产依赖。 */
     private suspend fun runNpm(context: Context, paths: StPaths, dir: File) {
         val npmCli = File(paths.npm, "bin/npm-cli.js")
-        check(npmCli.exists()) { "这个安装包里没有带 npm，无法在手机上升级" }
+        check(npmCli.exists()) { tr("This build has no npm, so it can't update on the phone", "这个安装包里没有带 npm，无法在手机上升级") }
         // 确保 node / git 的链接和证书都在（服务器至少启动过一次就已经有了）
         if (!File(paths.bin, "node").exists()) {
             Installer(context, paths).ensureInstalled { _, _ -> }
@@ -250,7 +250,7 @@ object StUpdater {
         env["NO_COLOR"] = "1"
         env["npm_config_update_notifier"] = "false"
 
-        ServerController.log.add("[升级] npm ${if (lock) "ci" else "install"}（源：${prefs.npmRegistry}）")
+        ServerController.log.add("[update] npm ${if (lock) "ci" else "install"} (${prefs.npmRegistry})")
         val p = pb.start()
         npm = p
         var fetched = 0
@@ -260,7 +260,7 @@ object StUpdater {
                     if (line.startsWith("npm http")) {
                         // 每个包一行（下载或命中缓存），只拿来显示进度，不写进日志
                         fetched++
-                        if (fetched % 10 == 0) _state.value = State.Working("正在安装依赖（已处理 $fetched 个包）…", null)
+                        if (fetched % 10 == 0) _state.value = State.Working(tr("Installing packages ($fetched so far)…", "正在安装依赖（已处理 $fetched 个包）…"), null)
                     } else if (line.isNotBlank()) {
                         ServerController.log.add("[npm] $line")
                     }
@@ -272,9 +272,9 @@ object StUpdater {
         val code = p.waitFor()
         npm = null
         currentCoroutineContext().ensureActive()
-        check(code == 0) { "npm 安装依赖失败（退出码 $code）。可以在 App 设置里换一个 npm 源再试" }
-        check(File(dir, "node_modules/express").exists()) { "依赖没有装全" }
-        _state.value = State.Working("正在清理用不到的文件…", null)
+        check(code == 0) { tr("npm could not install the packages (exit code $code). Try the other package source in the app's settings", "npm 安装依赖失败（退出码 $code）。可以在 App 设置里换一个 npm 源再试") }
+        check(File(dir, "node_modules/express").exists()) { tr("Some packages are missing", "依赖没有装全") }
+        _state.value = State.Working(tr("Removing files that aren't needed…", "正在清理用不到的文件…"), null)
         trimNodeModules(File(dir, "node_modules"))
     }
 

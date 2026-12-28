@@ -1,0 +1,766 @@
+/* Styles of the app's extra screens.
+   Taken from TauriTavern 2.5.1 (https://github.com/Darkatse/TauriTavern, AGPL-3.0) and changed for this
+   app: style.css, css/popup.css, css/mobile-styles.css, css/tauritavern-oled-background.css and
+   scripts/tauri/setting/setting-panel/settings-app.css. See docs/EXTRA_SCREENS.md. */
+
+/* ---------------------------------------------------------- light chat thinning */
+
+@supports (content-visibility: auto) and (contain-intrinsic-block-size: auto 200px) {
+    /* Every message records its rendered height, which it keeps while skipped. */
+    html.jg-chat-thin #chat > .mes {
+        contain-intrinsic-block-size: auto 200px;
+    }
+
+    /* Sending and deleting set the scroll position before the browser decides which messages
+       are near the viewport, so the messages at the end are never skipped. */
+    html.jg-chat-thin #chat > .mes:not(:nth-last-child(-n+3)) {
+        content-visibility: auto;
+        flex-shrink: 0;
+    }
+}
+
+/* --------------------------------------------------------------- OLED background */
+
+/* Themes can style chat and message backgrounds directly. Preserve selection feedback. */
+html.tt-oled-background,
+html.tt-oled-background body,
+html.tt-oled-background #chat,
+html.tt-oled-background #chat > .mes:not(.selected) {
+    background: #000 !important;
+}
+
+/* Keep root theme values intact: power-user.js reads them as theme defaults. */
+html.tt-oled-background body {
+    --SmartThemeBlurTintColor: #000 !important;
+    --SmartThemeChatTintColor: #000 !important;
+    --SmartThemeUserMesBlurTintColor: #000 !important;
+    --SmartThemeBotMesBlurTintColor: #000 !important;
+}
+
+/* Preserve the current wallpaper so disabling OLED reveals it immediately. */
+html.tt-oled-background #bg1 {
+    visibility: hidden !important;
+}
+
+/* -------------------------------------------------- message box, while editing */
+
+/* A field can lose focus without a focusout (removed while focused, or the WebView losing focus),
+   so focus must also still be in #chat. */
+#chat[data-jg-text-focus]:focus-within ~ #form_sheld {
+    display: none;
+}
+
+/* SillyTavern keeps room for the message box in this limit. */
+#chat[data-jg-text-focus]:focus-within {
+    max-height: none;
+}
+
+/* ---------------------------------------------------------------- reply details */
+
+.jg-reply-info {
+    opacity: 0.7;
+    font-size: calc(var(--mainFontSize) * 0.7); /* like the timestamp beside it */
+    font-weight: normal;
+    white-space: nowrap;
+}
+
+/* ------------------------------------------------------ theme binding buttons */
+
+#theme_bindings {
+    margin-top: 5px;
+}
+
+#theme_bindings .menu_button {
+    font: inherit;
+}
+
+#theme_bindings .menu_button:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+}
+
+/* ----------------------------------------------------- full-screen message editor */
+
+#nonQRFormItems {
+    --jg-expand-hit-size: clamp(20px, calc(var(--bottomFormIconSize) * 0.68), 24px);
+    --jg-expand-mark-size: clamp(11px, calc(var(--bottomFormIconSize) * 0.42), 14px);
+    --jg-expand-stroke: clamp(1.5px, calc(var(--mainFontSize) * 0.11), 2px);
+}
+
+#send_textarea.jg-has-expand {
+    padding-right: calc(var(--jg-expand-hit-size) + 5px);
+}
+
+.jg-expand {
+    position: absolute;
+    top: calc(var(--jg-expand-top, 0px) + max(4px, calc(var(--progWidth, 3px) + 3px)));
+    right: calc(var(--jg-expand-right, 0px) + 6px);
+    width: var(--jg-expand-hit-size);
+    height: var(--jg-expand-hit-size);
+    margin: 0;
+    padding: 0;
+    border: 0;
+    color: var(--SmartThemeBodyColor);
+    background: transparent;
+    opacity: 0.52;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    z-index: 1;
+    transition: opacity var(--animation-duration-2x);
+}
+
+.jg-expand[hidden] {
+    display: none;
+}
+
+.jg-expand__mark {
+    position: relative;
+    width: var(--jg-expand-mark-size);
+    height: var(--jg-expand-mark-size);
+    pointer-events: none;
+}
+
+.jg-expand__mark::before,
+.jg-expand__mark::after {
+    content: '';
+    position: absolute;
+    width: 42%;
+    height: 42%;
+    border-color: currentColor;
+    border-style: solid;
+    border-radius: 1px;
+}
+
+.jg-expand__mark::before {
+    top: 0;
+    right: 0;
+    border-width: var(--jg-expand-stroke) var(--jg-expand-stroke) 0 0;
+}
+
+.jg-expand__mark::after {
+    bottom: 0;
+    left: 0;
+    border-width: 0 0 var(--jg-expand-stroke) var(--jg-expand-stroke);
+}
+
+.jg-expand:hover,
+.jg-expand:focus-visible {
+    opacity: 0.88;
+    filter: brightness(1.2);
+}
+
+.jg-expand:focus-visible {
+    outline: 1px solid var(--interactable-outline-color-faint);
+    outline-offset: -2px;
+}
+
+.jg-editor {
+    --jg-editor-margin: 16px;
+    --jg-editor-width: calc(100vw - var(--jg-editor-margin) * 2);
+    --jg-editor-height: calc(var(--doc-height) - var(--jg-editor-margin) * 2);
+
+    width: min(920px, var(--jg-editor-width));
+    width: min(920px, calc(100dvw - var(--jg-editor-margin) * 2));
+    height: min(720px, var(--jg-editor-height));
+    max-width: min(920px, var(--jg-editor-width));
+    max-width: min(920px, calc(100dvw - var(--jg-editor-margin) * 2));
+    max-height: min(720px, var(--jg-editor-height));
+    min-width: min(560px, var(--jg-editor-width));
+    min-height: min(320px, var(--jg-editor-height));
+    margin: auto;
+    padding: 0;
+    color: var(--SmartThemeBodyColor);
+    background-color: var(--SmartThemeBlurTintColor);
+    border: 1px solid var(--SmartThemeBorderColor);
+    border-radius: 8px;
+    box-shadow: 0 0 16px var(--black70a);
+    text-shadow: 0px 0px calc(var(--shadowWidth) * 1px) var(--SmartThemeShadowColor);
+    backdrop-filter: blur(calc(var(--SmartThemeBlurStrength) * 2));
+    -webkit-backdrop-filter: blur(calc(var(--SmartThemeBlurStrength) * 2));
+    overflow: hidden;
+}
+
+.jg-editor::backdrop {
+    background-color: var(--black50a);
+    backdrop-filter: blur(2px);
+    -webkit-backdrop-filter: blur(2px);
+}
+
+.jg-editor__surface {
+    height: 100%;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+}
+
+.jg-editor__header {
+    flex: 0 0 auto;
+    min-height: var(--bottomFormBlockSize);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 4px 6px 4px 10px;
+    border-bottom: 1px solid var(--SmartThemeBorderColor);
+    background-color: var(--SmartThemeChatTintColor);
+}
+
+.jg-editor__title {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-weight: 600;
+    opacity: 0.9;
+}
+
+.jg-editor__actions {
+    flex: 0 0 auto;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.jg-editor__button.menu_button {
+    margin: 0;
+    min-width: var(--bottomFormBlockSize);
+    height: var(--bottomFormBlockSize);
+    padding: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.jg-editor__button--send.menu_button {
+    filter: brightness(1.08);
+}
+
+.jg-editor .jg-editor__textarea {
+    flex: 1 1 auto;
+    min-height: 0;
+    width: 100%;
+    height: auto;
+    margin: 0;
+    padding: 12px;
+    resize: none;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+    background-color: transparent;
+    line-height: 1.35;
+    overflow: auto;
+    overscroll-behavior: contain;
+    -webkit-overflow-scrolling: touch;
+}
+
+.jg-editor .jg-editor__textarea:focus-visible {
+    outline: none;
+}
+
+@media screen and (max-width: 1000px) {
+    .jg-editor {
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        min-width: 0;
+        min-height: 0;
+        max-width: none;
+        max-height: none;
+        margin: 0;
+        border: 0;
+        border-radius: 0;
+    }
+
+    .jg-editor__header {
+        min-height: calc(var(--bottomFormBlockSize) + 4px);
+        padding: 4px 6px 4px 8px;
+    }
+
+    .jg-editor .jg-editor__textarea {
+        padding: 10px;
+    }
+}
+
+.jg-codemirror {
+    flex: 1 1 auto;
+    min-height: 0;
+    width: 100%;
+    overflow: hidden;
+}
+
+/* ------------------------------------------------------------ full-height popup */
+
+@media screen and (max-width: 1000px) {
+    body .popup.jg-panel-popup {
+        inset: 0;
+        width: 100%;
+        height: 100dvh;
+        max-width: 100%;
+        max-height: 100dvh;
+        margin: 0;
+        min-height: 0;
+        padding: 0;
+        box-sizing: border-box;
+        border-radius: 8px;
+        overflow: hidden;
+    }
+
+    body .popup.jg-panel-popup .popup-body {
+        width: 100%;
+        height: 100%;
+        min-width: 0;
+        min-height: 0;
+        max-height: none;
+        padding: 0;
+    }
+
+    body .popup.jg-panel-popup .popup-content {
+        flex: 1 1 auto;
+        min-height: 0;
+        margin: 0;
+        padding: 10px;
+        overflow-y: auto;
+        overscroll-behavior-y: contain;
+        -webkit-overflow-scrolling: touch;
+    }
+
+    body .popup.jg-panel-popup .popup-controls {
+        flex: 0 0 auto;
+        flex-wrap: wrap;
+        width: 100%;
+        gap: 8px;
+        justify-content: center;
+        align-self: stretch;
+        margin-top: 0;
+        padding: 8px 10px 10px;
+        border-top: 1px solid var(--SmartThemeBorderColor);
+        background: color-mix(in srgb, var(--SmartThemeBlurTintColor) 92%, transparent);
+    }
+
+    body .popup.jg-panel-popup .popup-controls .menu_button {
+        flex: 1 1 130px;
+        min-width: 0;
+        justify-content: center;
+    }
+
+    body .popup.jg-panel-popup .popup-button-close {
+        top: 8px;
+        right: 8px;
+    }
+}
+
+/* ------------------------------------------------------------------- App Settings */
+
+.jg-settings-root {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    width: min(100%, 820px);
+    color: var(--SmartThemeBodyColor);
+    text-align: left;
+}
+
+.jg-settings-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 2px 0 4px;
+}
+
+.jg-settings-header b {
+    font-size: calc(var(--mainFontSize) * 1.08);
+}
+
+.jg-settings-section {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding-top: 12px;
+    border-top: 1px solid color-mix(in srgb, var(--SmartThemeBorderColor) 82%, transparent);
+}
+
+.jg-settings-section:first-of-type {
+    border-top: 0;
+    padding-top: 0;
+}
+
+.jg-settings-section-title {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 24px;
+}
+
+.jg-settings-section-title i {
+    width: 18px;
+    color: var(--SmartThemeQuoteColor);
+    text-align: center;
+}
+
+.jg-settings-section-body {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.jg-settings-row {
+    display: grid;
+    grid-template-columns: minmax(190px, 0.9fr) minmax(240px, 1.1fr);
+    align-items: center;
+    gap: 12px;
+    min-height: 34px;
+}
+
+.jg-settings-label-line {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    min-width: 0;
+}
+
+.jg-settings-label-line > span {
+    overflow-wrap: anywhere;
+}
+
+.jg-settings-section-note,
+.jg-settings-summary-meta small {
+    opacity: 0.82;
+}
+
+.jg-settings-control {
+    display: flex;
+    justify-content: flex-end;
+    min-width: 0;
+}
+
+.jg-settings-select {
+    width: 100%;
+    min-width: 0;
+    margin: 0;
+}
+
+.jg-settings-select:disabled {
+    cursor: not-allowed;
+    opacity: 0.64;
+}
+
+.jg-settings-switch {
+    position: relative;
+    display: inline-flex;
+    width: 42px;
+    height: 24px;
+    align-items: center;
+    cursor: pointer;
+}
+
+.jg-settings-switch input {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    opacity: 0;
+}
+
+.jg-settings-switch-track {
+    position: relative;
+    width: 42px;
+    height: 22px;
+    border: 1px solid var(--SmartThemeBorderColor);
+    border-radius: 999px;
+    background: var(--black30a);
+    transition: background-color var(--animation-duration), border-color var(--animation-duration);
+}
+
+.jg-settings-switch-track::after {
+    content: "";
+    position: absolute;
+    top: 3px;
+    left: 3px;
+    width: 14px;
+    height: 14px;
+    border-radius: 999px;
+    background: var(--SmartThemeBodyColor);
+    transition: transform var(--animation-duration);
+}
+
+.jg-settings-switch input:checked + .jg-settings-switch-track {
+    border-color: var(--SmartThemeQuoteColor);
+    background: color-mix(in srgb, var(--SmartThemeQuoteColor) 44%, var(--black30a));
+}
+
+.jg-settings-switch input:checked + .jg-settings-switch-track::after {
+    transform: translateX(18px);
+}
+
+.jg-settings-switch input:focus-visible + .jg-settings-switch-track,
+.jg-settings-icon-button:focus-visible,
+.jg-settings-action-button:focus-visible,
+.jg-settings-wallpaper-button:focus-visible,
+.jg-wallpaper-picker-item:focus-visible {
+    outline: 2px solid var(--SmartThemeQuoteColor);
+    outline-offset: 2px;
+}
+
+.jg-settings-icon-button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 24px;
+    height: 24px;
+    padding: 0;
+    border: 0;
+    border-radius: 6px;
+    color: var(--SmartThemeQuoteColor);
+    background: transparent;
+    cursor: pointer;
+}
+
+.jg-settings-icon-button:hover {
+    background: var(--white20a);
+}
+
+.jg-settings-disclosure {
+    border: 0;
+    border-radius: 8px;
+    background: var(--black10a);
+}
+
+.jg-settings-disclosure > summary {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 8px 0;
+    cursor: pointer;
+    user-select: none;
+}
+
+.jg-settings-disclosure > summary::-webkit-details-marker {
+    display: none;
+}
+
+.jg-settings-disclosure > summary::marker {
+    content: "";
+}
+
+.jg-settings-disclosure > summary:hover {
+    background: var(--black10a);
+}
+
+.jg-settings-summary-meta {
+    display: inline-flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 8px;
+    min-width: 0;
+}
+
+.jg-settings-summary-meta small {
+    max-width: 340px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.jg-settings-summary-meta i {
+    transition: transform var(--animation-duration);
+}
+
+.jg-settings-disclosure[open] .jg-settings-summary-meta i {
+    transform: rotate(180deg);
+}
+
+.jg-settings-disclosure-body {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 0 0 10px;
+}
+
+.jg-settings-action-grid {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+}
+
+.jg-settings-action-button {
+    margin: 0;
+}
+
+.jg-settings-wallpaper-button {
+    display: grid;
+    grid-template-columns: 68px minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+    min-height: 48px;
+    margin: 0;
+    padding: 4px 8px 4px 4px;
+    border: 1px solid var(--SmartThemeBorderColor);
+    border-radius: 8px;
+    color: var(--SmartThemeBodyColor);
+    background: var(--black10a);
+    cursor: pointer;
+}
+
+.jg-settings-wallpaper-button:hover:not(:disabled) {
+    background: var(--white20a);
+}
+
+.jg-settings-wallpaper-button:disabled {
+    cursor: not-allowed;
+    opacity: 0.64;
+}
+
+.jg-settings-wallpaper-swatch {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 68px;
+    aspect-ratio: 16 / 9;
+    overflow: hidden;
+    border-radius: 6px;
+    border: 1px solid color-mix(in srgb, var(--SmartThemeBorderColor) 80%, transparent);
+    background-color: var(--black30a);
+    background-position: center;
+    background-size: cover;
+}
+
+.jg-settings-wallpaper-swatch i {
+    color: var(--SmartThemeQuoteColor);
+}
+
+.jg-settings-wallpaper-label {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    text-align: left;
+}
+
+.jg-wallpaper-picker {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(132px, 1fr));
+    gap: 10px;
+    width: min(100%, 760px);
+}
+
+.jg-wallpaper-picker-item {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    min-width: 0;
+    margin: 0;
+    padding: 6px;
+    border: 1px solid color-mix(in srgb, var(--SmartThemeBorderColor) 76%, transparent);
+    border-radius: 8px;
+    color: var(--SmartThemeBodyColor);
+    background: var(--black10a);
+    cursor: pointer;
+}
+
+.jg-wallpaper-picker-item:hover,
+.jg-wallpaper-picker-item.is-selected {
+    border-color: var(--SmartThemeQuoteColor);
+    background: color-mix(in srgb, var(--SmartThemeQuoteColor) 14%, var(--black10a));
+}
+
+.jg-wallpaper-picker-thumb {
+    display: block;
+    width: 100%;
+    aspect-ratio: 16 / 9;
+    border-radius: 6px;
+    background-color: var(--black30a);
+    background-position: center;
+    background-size: cover;
+}
+
+.jg-wallpaper-picker-label {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    text-align: left;
+}
+
+@media (max-width: 640px) {
+    .jg-settings-row {
+        grid-template-columns: 1fr;
+        align-items: start;
+        gap: 8px;
+    }
+
+    .jg-settings-control {
+        justify-content: flex-start;
+        width: 100%;
+    }
+
+    .jg-settings-row:has(.jg-settings-switch) {
+        grid-template-columns: minmax(0, 1fr) auto;
+        align-items: start;
+        column-gap: 10px;
+    }
+
+    .jg-settings-row:has(.jg-settings-switch) .jg-settings-control {
+        width: auto;
+        justify-content: flex-end;
+    }
+
+    .jg-settings-row:has(.jg-settings-switch) .jg-settings-label-line {
+        min-height: 24px;
+    }
+
+    .jg-settings-action-grid,
+    .jg-settings-action-button {
+        width: 100%;
+    }
+
+    .jg-wallpaper-picker {
+        grid-template-columns: repeat(auto-fill, minmax(118px, 1fr));
+    }
+}
+
+/* --------------------------------------------------------- phones: chat list */
+
+/* The chat list owns scrolling inside its viewport-sized shell. */
+@media screen and (max-width: 1000px) {
+    #shadow_select_chat_popup {
+        position: fixed;
+        inset: 0;
+        overflow: hidden;
+    }
+
+    /* The parent ID overrides body.safari #select_chat_popup's content-based height. */
+    #shadow_select_chat_popup #select_chat_popup {
+        position: absolute;
+        inset: 0;
+        width: auto;
+        height: auto;
+        max-height: none;
+        margin: 0;
+        display: flex;
+        flex-direction: column;
+        max-width: unset;
+        overflow: hidden;
+    }
+
+    #select_chat_popup > [name="selectChatPopupHeader"] {
+        flex: 0 0 auto;
+    }
+
+    #select_chat_popup > .chatBackupsList {
+        flex: 0 1 auto;
+        min-height: 0;
+    }
+
+    #select_chat_popup > #select_chat_div {
+        flex: 1 1 auto;
+        min-height: 0;
+        height: auto;
+        overflow-y: auto;
+        overscroll-behavior-y: contain;
+    }
+}

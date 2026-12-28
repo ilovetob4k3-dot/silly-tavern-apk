@@ -55,7 +55,7 @@ if (page.clEmbeddedBack !== undefined) {
     };
 }
 Object.assign(window, {
-    window, self: window, location: { href: 'http://127.0.0.1:8000/' + (page.path || '') },
+    window, self: window, top: window, navigator: { language: 'en-US' }, location: { href: 'http://127.0.0.1:8000/' + (page.path || '') },
     URL, Blob, Event, EventTarget, setTimeout, clearTimeout,
     HTMLAnchorElement, Element: ElementStub, Document,
     MutationObserver: class { observe() {} disconnect() {} },
